@@ -6,9 +6,9 @@ sans rien réinventer.
 
 ## 0. Votre point de départ
 
-Chaque module a déjà sa page dans l'application. Elle est protégée, figure dans le menu et
-sur la page d'accueil, et affiche pour l'instant « En cours de développement ». Vous n'avez
-qu'à remplacer son contenu.
+Chaque module a déjà sa page dans l'application. Elle est protégée et figure dans le menu et
+sur la page d'accueil, mais elle est **vide** : seul le titre du module s'affiche. À vous
+d'ajouter votre contenu.
 
 | Membre | Module | Page à remplacer (frontend) | Dossier backend à créer | Accès (au moins une permission) |
 |---|---|---|---|---|
