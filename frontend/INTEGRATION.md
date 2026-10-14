@@ -1,8 +1,31 @@
-# Guide d'intégration pour l'équipe (modules 2 à 5)
+# Guide d'intégration pour l'équipe (modules 2 à 6)
 
 Le module 1 fournit l'authentification, les permissions, l'isolation par organisation,
 l'historique et les paramètres. Ce guide explique comment **protéger vos API et vos pages**
 sans rien réinventer.
+
+## 0. Votre point de départ
+
+Chaque module a déjà sa page dans l'application. Elle est protégée, figure dans le menu et
+sur la page d'accueil, et affiche pour l'instant « En cours de développement ». Vous n'avez
+qu'à remplacer son contenu.
+
+| Membre | Module | Page à remplacer (frontend) | Dossier backend à créer | Accès (au moins une permission) |
+|---|---|---|---|---|
+| 2 | Inventaire et ingrédients | `src/app/(app)/stock/page.tsx` | `src/stock/` | `stock.read` |
+| 3 | Production et recettes | `src/app/(app)/production/page.tsx` | `src/production/` | `menu.manage`, `menu.suspend` |
+| 4 | Commandes et expérience client | `src/app/(app)/commandes/page.tsx` | `src/orders/` | `orders.take`, `orders.kitchen`, `delivery.handle` |
+| 5 | Marketplace et achats | `src/app/(app)/marketplace/page.tsx` | `src/marketplace/` | `purchase.*`, `supplier.catalog.manage` |
+| 6 | Finance, reporting et IA décisionnelle | `src/app/(app)/finance/page.tsx` | `src/finance/` | `analytics.view`, `payments.record`, `supplier.payments.manage` |
+
+- Titre, sous-titre, icône et permissions d'accès de chaque module sont regroupés dans
+  `frontend/src/lib/modules.ts`, qui alimente le menu et les tuiles de l'accueil.
+  Modifiez **votre** entrée si besoin.
+- Les sous-pages se créent dans votre dossier (ex. `stock/[id]/page.tsx`, `stock/nouveau/page.tsx`).
+  Elles sont automatiquement protégées par le layout et le proxy.
+- **Travaillez sur une branche** (`git checkout -b module-stock`) et proposez vos
+  changements par une Pull Request. Évitez de modifier les fichiers du module 1 sans en parler :
+  `common/`, `auth/`, `users/`, `components/ui/`…
 
 > Règle d'or : **l'organisation vient toujours de la session**, jamais d'un paramètre envoyé
 > par le client. Filtrez *chaque* requête avec `auth.organizationId`.
@@ -204,9 +227,8 @@ try {
 `api()` gère déjà le mode hors ligne (message clair), les sessions expirées (redirection) et le
 mot de passe provisoire.
 
-**Ajouter une entrée au menu** : modifiez `frontend/src/lib/navigation.ts`
-(`href`, `label`, `icon`, `permission`). Sur mobile, la barre du bas affiche au plus 5 entrées :
-au-delà, il faudra ajouter ensemble une page « Plus ».
+**Menu** : votre module y est déjà, via `frontend/src/lib/modules.ts`. Sur téléphone, la barre
+du bas montre 4 entrées et un bouton « Plus » qui ouvre la liste complète.
 
 **Composants réutilisables** dans `frontend/src/components/ui` :
 
@@ -217,9 +239,9 @@ au-delà, il faudra ajouter ensemble une page « Plus ».
 - `Pagination`, `ConfirmDialog` ;
 - le hook `useOnlineStatus()`.
 
-**Ajouter une page au proxy** : listez votre chemin dans `matcher` de `frontend/src/proxy.ts`
-pour profiter de la redirection immédiate vers `/connexion` quand il n'y a pas de cookie. Ce
-n'est qu'un confort : la vraie protection reste le backend.
+**Proxy** : les chemins des 5 modules sont déjà listés dans `matcher` de `frontend/src/proxy.ts`
+(redirection immédiate vers `/connexion` sans cookie). Ce n'est qu'un confort : la vraie
+protection reste le backend.
 
 ## 6. PWA et données sensibles
 
@@ -231,9 +253,10 @@ choisir une stratégie par type de données et ne jamais cacher de données priv
 
 - Validez ensemble les noms des permissions et la matrice ci-dessus. Le cahier dit que le chef a
   les coûts et achats « selon délégation ».
-- Inscription en ligne des fournisseurs (FOU-01) : module 4 ? Elle devra créer l'organisation
-  au statut `PENDING`.
-- Comptes clients (commande en ligne) : module 3 ?
+- Inscription en ligne des fournisseurs (FOU-01) : module 5 (Marketplace) ? Elle devra créer
+  l'organisation au statut `PENDING`.
+- Comptes clients (commande en ligne) : module 4 (Commandes) ?
+- Permissions propres à la finance (dépenses, caisse) : le module 6 pourra en ajouter
+  (ex. `finance.manage`) en suivant la procédure ci-dessus.
 - Codes d'action de l'historique pour ACC-04 : prix, corrections de stock, annulations,
   remboursements.
-- Menu « Plus » sur mobile quand il y aura plus de 5 entrées.

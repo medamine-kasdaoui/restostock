@@ -19,5 +19,17 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Pages connectees uniquement (l'API, les fichiers statiques et /connexion ne passent pas ici).
-  matcher: ["/admin/:path*", "/accueil", "/compte", "/choisir-organisation", "/mot-de-passe"],
+  matcher: [
+    "/admin/:path*",
+    "/accueil",
+    "/compte",
+    "/choisir-organisation",
+    "/mot-de-passe",
+    // Modules des coequipiers
+    "/stock/:path*",
+    "/production/:path*",
+    "/commandes/:path*",
+    "/marketplace/:path*",
+    "/finance/:path*",
+  ],
 };

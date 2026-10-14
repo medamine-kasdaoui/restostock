@@ -16,7 +16,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function nextPage(me: MeResponse) {
   if (me.user.mustChangePassword) return "/mot-de-passe";
   if (me.needsOrganizationChoice) return "/choisir-organisation";
-  return me.user.permissions.includes("admin.dashboard.view") ? "/admin" : "/accueil";
+  return "/accueil";
 }
 
 export function LoginForm() {

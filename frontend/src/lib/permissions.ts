@@ -49,3 +49,8 @@ export const DELEGABLE_PERMISSIONS: Partial<Record<MembershipRole, Permission[]>
 export function can(user: { permissions: string[] } | null | undefined, permission: Permission): boolean {
   return !!user && user.permissions.includes(permission);
 }
+
+/** Vrai si la personne possede AU MOINS UNE des permissions (ex. page commune cuisine + caisse). */
+export function canAny(user: { permissions: string[] } | null | undefined, permissions: readonly Permission[]): boolean {
+  return permissions.some((p) => can(user, p));
+}

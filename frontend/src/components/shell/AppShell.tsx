@@ -26,7 +26,7 @@ export function AppShell({ me, children }: { me: MeResponse; children: ReactNode
             {me.user.firstName} {me.user.lastName} · {me.user.roleLabel}
           </p>
         </div>
-        <div className="mt-4 flex-1">
+        <div className="mt-4 -mx-1 flex-1 overflow-y-auto px-1">
           <SideNav items={items} />
         </div>
         <LogoutButton />

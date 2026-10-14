@@ -1,6 +1,6 @@
 import type { NavIcon } from "@/lib/navigation";
 
-type IconName = NavIcon | "logout" | "plus" | "search" | "check" | "alert" | "x" | "chevron" | "offline" | "key" | "eye" | "eyeOff";
+type IconName = NavIcon | "menu" | "logout" | "plus" | "search" | "check" | "alert" | "x" | "chevron" | "offline" | "key" | "eye" | "eyeOff";
 
 const PATHS: Record<IconName, string> = {
   dashboard: "M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z",
@@ -10,6 +10,12 @@ const PATHS: Record<IconName, string> = {
   settings: "M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1L11 21h4l.4-2.9a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5L19.4 13ZM13 15.5a3.5 3.5 0 1 1 3.5-3.5 3.5 3.5 0 0 1-3.5 3.5Z",
   home: "M12 3 2 12h3v8h6v-6h2v6h6v-8h3L12 3Z",
   account: "M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm0 2c-3.3 0-10 1.7-10 5v3h20v-3c0-3.3-6.7-5-10-5Z",
+  box: "M21 7.5 12 2 3 7.5v9L12 22l9-5.5v-9ZM12 4.3l6.2 3.8L12 11.8 5.8 8.1 12 4.3ZM5 9.8l6 3.6v6.3l-6-3.6V9.8Zm8 9.9v-6.3l6-3.6v6.3l-6 3.6Z",
+  chef: "M12 3a4 4 0 0 0-3.9 3.1A3.5 3.5 0 0 0 6 13v6a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-6a3.5 3.5 0 0 0-2.1-6.9A4 4 0 0 0 12 3Zm-4 12h8v3H8v-3Z",
+  cart: "M7 18a2 2 0 1 0 2 2 2 2 0 0 0-2-2Zm10 0a2 2 0 1 0 2 2 2 2 0 0 0-2-2ZM5.2 4H2V2h4.6l.9 2H21l-3.6 8.5a2 2 0 0 1-1.8 1.2H8.1l-.9 1.6V16H19v2H5v-3.2L6.6 12 5.2 4Z",
+  store: "M4 4h16l1 5a3 3 0 0 1-2 2.8V20H5v-8.2A3 3 0 0 1 3 9l1-5Zm3 9v5h4v-5H7Zm6 0v5h4v-5h-4Z",
+  chart: "M3 3h2v16h16v2H3V3Zm4 10h3v4H7v-4Zm5-5h3v9h-3V8Zm5-3h3v12h-3V5Z",
+  menu: "M3 6h18v2H3V6Zm0 5h18v2H3v-2Zm0 5h18v2H3v-2Z",
   logout: "M10 17v-3H3v-4h7V7l5 5-5 5Zm4-14h6a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-6v-2h5V5h-5V3Z",
   plus: "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z",
   search: "M10 2a8 8 0 0 1 6.32 12.9l5.39 5.4-1.41 1.4-5.4-5.39A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z",

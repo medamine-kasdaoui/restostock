@@ -2,7 +2,6 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { can, type Permission } from "./permissions";
 import type { MeResponse } from "./types";
 
 /**
@@ -73,9 +72,9 @@ export async function requireMe(): Promise<MeResponse> {
   return me;
 }
 
-/** Page d'accueil adaptee au profil apres connexion. */
+/** Premiere page apres connexion : l'accueil commun, sauf etape obligatoire avant. */
 export function homeFor(me: MeResponse): string {
   if (me.user.mustChangePassword) return "/mot-de-passe";
   if (me.needsOrganizationChoice) return "/choisir-organisation";
-  return can(me.user, "admin.dashboard.view" as Permission) ? "/admin" : "/accueil";
+  return "/accueil";
 }

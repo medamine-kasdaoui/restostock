@@ -1,11 +1,11 @@
 # RestoStock AI — Module 1 : authentification et administration
 
-Projet d'équipe (5 membres). Ce dépôt contient le **module 1** : connexion et déconnexion,
+Projet d'équipe (6 membres). Ce dépôt contient le **module 1** : connexion et déconnexion,
 comptes (administrateurs, employés, fournisseurs), rôles et permissions, tableau de bord
 administratif, historique des actions et paramètres du restaurant.
 
-Les modules stocks, menu, commandes, place de marché et analyses sont développés par les
-autres membres. Ils s'appuient sur ce module : voir [INTEGRATION.md](INTEGRATION.md).
+Les modules inventaire (2), production et recettes (3), commandes (4), marketplace (5) et
+finance (6) sont développés par les autres membres. Ils s'appuient sur ce module : voir [INTEGRATION.md](INTEGRATION.md).
 
 ---
 
@@ -216,7 +216,9 @@ de passe n'apparaît dans la table.
 | `/admin/organisations` (+ `/nouvelle`, `/[id]`) | admin technique | restaurants et fournisseurs, comptes principaux, activation et suspension |
 | `/admin/historique` | patron, admin technique | journal filtrable par action, texte et dates |
 | `/admin/parametres` | patron | identité, fuseau, devise et arrondi, horaires, modes de service, frais de livraison, délai d'expiration des commandes |
-| `/accueil`, `/compte` | tous | accueil des autres rôles, profil, changement de mot de passe |
+| `/accueil` | tous | **page d'accueil** après connexion : tuiles des modules et de l'administration accessibles au rôle |
+| `/stock`, `/production`, `/commandes`, `/marketplace`, `/finance` | selon permissions | pages des modules 2 à 6, prêtes à être développées par chaque membre |
+| `/compte` | tous | profil, changement de mot de passe |
 
 Notions du cours utilisées :
 
@@ -229,7 +231,8 @@ Notions du cours utilisées :
 ### App Shell et design mobile d'abord
 
 `src/components/shell/AppShell.tsx` forme la structure fixe : en-tête et barre de navigation en
-bas sur téléphone, barre latérale sur ordinateur (`lg:`). Seule la zone centrale change d'une
+bas sur téléphone (4 entrées + bouton « Plus »), barre latérale groupée « Modules » /
+« Administration » sur ordinateur (`lg:`). Seule la zone centrale change d'une
 page à l'autre. Les classes Tailwind sans préfixe s'appliquent d'abord au téléphone, puis
 `sm:`, `md:` et `lg:` adaptent l'affichage aux écrans plus grands. Les écrans fonctionnent dès
 360 px de large.

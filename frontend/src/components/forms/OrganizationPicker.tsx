@@ -19,7 +19,7 @@ export function OrganizationPicker({ memberships, current }: { memberships: Memb
     try {
       const me = await api<MeResponse>("/auth/select-organization", { method: "POST", body: { membershipId } });
       // Rechargement complet : toutes les pages repartent avec le nouveau contexte.
-      window.location.assign(me.user.permissions.includes("admin.dashboard.view") ? "/admin" : "/accueil");
+      window.location.assign(me.needsOrganizationChoice ? "/choisir-organisation" : "/accueil");
     } catch (err) {
       setPending(null);
       setError(err instanceof ApiError ? err.message : "Une erreur inattendue est survenue.");

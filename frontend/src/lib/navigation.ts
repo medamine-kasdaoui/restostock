@@ -1,35 +1,40 @@
+import { MODULES, type ModuleIcon } from "./modules";
 import { Permission } from "./permissions";
 
-export type NavIcon = "dashboard" | "users" | "building" | "history" | "settings" | "home" | "account";
+export type NavIcon = ModuleIcon | "dashboard" | "users" | "building" | "history" | "settings" | "home" | "account";
+
+export type NavGroup = "principal" | "modules" | "administration";
 
 export interface NavItem {
   href: string;
   label: string;
   icon: NavIcon;
-  /** Element visible seulement avec cette permission (affichage uniquement). */
-  permission?: Permission;
-  /** Masque l'element quand la personne a deja le tableau de bord. */
-  hideIfDashboard?: boolean;
+  group: NavGroup;
+  /** Visible si la personne a AU MOINS UNE de ces permissions (affichage uniquement). */
+  anyOf?: Permission[];
 }
 
 /**
- * Menu commun de l'App Shell. Coequipiers : ajoutez vos entrees ici
- * (ex. { href: "/stock", label: "Stock", icon: ..., permission: Permission.STOCK_READ }).
- * Sur mobile, au-dela de 5 entrees, prevoir un menu "Plus".
+ * Menu commun de l'App Shell. Les modules des coequipiers viennent de modules.ts :
+ * inutile de les ajouter ici.
  */
 export const NAV_ITEMS: NavItem[] = [
-  { href: "/accueil", label: "Accueil", icon: "home", hideIfDashboard: true },
-  { href: "/admin", label: "Tableau de bord", icon: "dashboard", permission: Permission.DASHBOARD_VIEW },
-  { href: "/admin/utilisateurs", label: "Utilisateurs", icon: "users", permission: Permission.USERS_READ },
-  { href: "/admin/organisations", label: "Organisations", icon: "building", permission: Permission.ORGANIZATIONS_MANAGE },
-  { href: "/admin/historique", label: "Historique", icon: "history", permission: Permission.AUDIT_READ },
-  { href: "/admin/parametres", label: "Paramètres", icon: "settings", permission: Permission.SETTINGS_UPDATE },
-  { href: "/compte", label: "Mon compte", icon: "account" },
+  { href: "/accueil", label: "Accueil", icon: "home", group: "principal" },
+  ...MODULES.map((m) => ({ href: m.href, label: m.title, icon: m.icon, group: "modules" as const, anyOf: m.anyOf })),
+  { href: "/admin", label: "Tableau de bord", icon: "dashboard", group: "administration", anyOf: [Permission.DASHBOARD_VIEW] },
+  { href: "/admin/utilisateurs", label: "Utilisateurs", icon: "users", group: "administration", anyOf: [Permission.USERS_READ] },
+  { href: "/admin/organisations", label: "Organisations", icon: "building", group: "administration", anyOf: [Permission.ORGANIZATIONS_MANAGE] },
+  { href: "/admin/historique", label: "Historique", icon: "history", group: "administration", anyOf: [Permission.AUDIT_READ] },
+  { href: "/admin/parametres", label: "Paramètres", icon: "settings", group: "administration", anyOf: [Permission.SETTINGS_UPDATE] },
+  { href: "/compte", label: "Mon compte", icon: "account", group: "principal" },
 ];
 
 export function navFor(permissions: string[]): NavItem[] {
-  const hasDashboard = permissions.includes(Permission.DASHBOARD_VIEW);
-  return NAV_ITEMS.filter(
-    (i) => (!i.permission || permissions.includes(i.permission)) && !(i.hideIfDashboard && hasDashboard),
-  );
+  return NAV_ITEMS.filter((i) => !i.anyOf || i.anyOf.some((p) => permissions.includes(p)));
 }
+
+export const GROUP_LABELS: Record<NavGroup, string | null> = {
+  principal: null,
+  modules: "Modules",
+  administration: "Administration",
+};
