@@ -88,7 +88,7 @@ export class IngredientsController {
   @RequirePermission(Permission.STOCK_ADJUST)
   async correct(@CurrentAuth() auth: AuthContext /* , @Body() dto: CorrectionDto */) {
     const ctx = requireOrganization(auth);
-    // ... votre logique, dans une transaction ...
+    // ... votre logique (requetes Mongoose TOUJOURS filtrees par ctx.organizationId) ...
     await this.audit.record({
       auth: ctx,
       organizationId: ctx.organizationId,
@@ -159,24 +159,53 @@ trouve dans `frontend/src/lib/permissions.ts`.
 4. Lancez `npm test` : les tests de `permissions.spec.ts` vérifient qu'aucune délégation ne
    donne de droit d'administration.
 
-## 3. Ajouter vos tables
+## 3. Ajouter vos collections (MongoDB / Mongoose)
 
-1. Créez l'entité. Elle doit porter une colonne `organizationId` (`varchar(36)`), avec un index.
-2. Ajoutez-la dans `backend/src/database/entities.ts`. Une entité absente de cette liste est
-   ignorée **en silence**.
-3. Générez la migration, puis ajoutez le fichier créé dans
-   `backend/src/database/migrations/index.ts` :
+1. Décrivez votre collection dans un fichier `*.schema.ts` (voir `users/membership.schema.ts`) :
 
-   ```bash
-   cd backend
-   npm run migration:generate -- AddStockTables
+   ```ts
+   import { Schema, Types } from 'mongoose';
+   import { baseOptions, uuidId } from '../database/schema-helpers.js';
+
+   export interface Ingredient {
+     _id: string;
+     organizationId: string; // OBLIGATOIRE : isolation entre restaurants
+     name: string;
+     unit: 'g' | 'mL' | 'piece';
+     threshold: Types.Decimal128; // quantites et montants : Decimal128 (RG-03)
+     createdAt: Date;
+     updatedAt: Date;
+   }
+
+   export const IngredientSchema = new Schema<Ingredient>(
+     {
+       _id: uuidId, // identifiant non previsible
+       organizationId: { type: String, required: true, index: true },
+       name: { type: String, required: true, maxlength: 120 },
+       unit: { type: String, enum: ['g', 'mL', 'piece'], required: true },
+       threshold: { type: Schema.Types.Decimal128, required: true },
+     },
+     { ...baseOptions, collection: 'ingredients' },
+   );
    ```
 
-4. Redémarrez l'API : les migrations s'appliquent automatiquement.
+2. Enregistrez-la dans **votre** module :
+   `imports: [MongooseModule.forFeature([{ name: 'Ingredient', schema: IngredientSchema }])]`.
+3. Injectez le modèle dans votre service : `@InjectModel('Ingredient') private readonly ingredients: Model<Ingredient>`.
+4. Filtrez **chaque** requête par organisation :
+   `this.ingredients.find({ organizationId: ctx.organizationId })`. Pour lire ou modifier un
+   élément : `findOne({ _id: id, organizationId: ctx.organizationId })`. Ne faites jamais
+   `findById(id)` seul.
 
-Pour les colonnes `null` possibles, indiquez toujours le `type` explicitement :
-`@Column({ type: 'varchar', length: 36, nullable: true })`. Utilisez `decimal` pour les
-quantités et les montants (RG-03).
+Les collections et les index sont créés automatiquement au démarrage : il n'y a pas de
+migration à écrire. Pour une recherche texte, utilisez `searchRegex()` de
+`database/schema-helpers.ts`, qui neutralise les caractères spéciaux.
+
+**Pas de transaction sur plusieurs documents** (installation MongoDB simple) : pour un stock,
+préférez une mise à jour **atomique conditionnelle** sur un seul document, par exemple
+`updateOne({ _id, organizationId, available: { $gte: qty } }, { $inc: { available: -qty } })`.
+Si aucune ligne n'est modifiée, c'est que le stock était insuffisant (NFR-03, deux commandes
+sur la dernière portion).
 
 ## 4. Paramètres du restaurant
 
@@ -185,7 +214,7 @@ Injectez `SettingsService` (module global) et appelez :
 ```ts
 const s = await this.settings.getForOrganization(ctx.organizationId);
 // s.currency, s.currencyDecimals, s.timezone, s.openingHours, s.serviceModes,
-// s.deliveryFee (chaîne décimale), s.pendingOrderTimeoutMinutes
+// s.deliveryFee (chaîne décimale, ex. "4.500"), s.pendingOrderTimeoutMinutes
 ```
 
 ## 5. Protéger une page (Next.js)

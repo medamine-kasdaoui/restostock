@@ -19,9 +19,9 @@ frontend/  Next.js 16 (App Router, React 19, TypeScript, Tailwind CSS 4)
         │  /api/* est relayé (rewrites) vers ↓
         ▼
 backend/   NestJS 12 (TypeScript) : sécurité, règles métier, validation
-        │  TypeORM
+        │  Mongoose
         ▼
-MySQL (XAMPP, port 3307) : base « restostock »
+MongoDB (port 27017) : base « restostock »
 ```
 
 **Pourquoi un serveur NestJS séparé ?** C'est le choix du cahier des charges (chapitre 13)
@@ -31,7 +31,7 @@ parle donc qu'à une seule adresse : le cookie de session fonctionne sans config
 et le Service Worker peut facilement exclure `/api` du cache.
 
 **Plusieurs restaurants, sans limite.** Chaque restaurant (et chaque fournisseur) est une
-*organisation*. Chaque personne y est rattachée avec un rôle (table `memberships`). Toutes
+*organisation*. Chaque personne y est rattachée avec un rôle (collection `memberships`). Toutes
 les requêtes sont filtrées par l'organisation de la session : un patron ne voit et ne
 modifie que l'équipe de **son** restaurant. Rien dans le code ne limite le nombre de
 restaurants. La liste des organisations est paginée et propose recherche et filtres.
@@ -39,7 +39,16 @@ restaurants. La liste des organisations est paginée et propose recherche et fil
 ## 2. Prérequis
 
 - Node.js 20.9 ou plus récent (`node -v`)
-- XAMPP avec MySQL. Sur ce poste, MySQL écoute sur le port **3307**.
+- MongoDB 7 (ou plus récent) installé en local. Sur Mac :
+
+  ```bash
+  brew tap mongodb/brew
+  brew install mongodb-community@7.0
+  brew services start mongodb-community@7.0
+  ```
+
+  Sous Windows : installer « MongoDB Community Server » depuis le site de MongoDB, en cochant
+  « Install as a Service ». MongoDB Compass (interface graphique) permet de voir les données.
 
 ## 3. Installation (première fois)
 
@@ -55,14 +64,14 @@ git clone https://github.com/youssef1888/restostock-frontend.git frontend
 
 Ce README et [INTEGRATION.md](INTEGRATION.md) sont identiques dans les deux dépôts.
 
-**1. Démarrer MySQL** : ouvrir le panneau XAMPP et cliquer sur *Start* à côté de MySQL.
-À refaire à chaque session de travail.
-
-**2. Créer la base** (ou via phpMyAdmin → Nouvelle base `restostock`, interclassement `utf8mb4_unicode_ci`) :
+**1. Vérifier que MongoDB tourne** (installé en service, il démarre avec l'ordinateur) :
 
 ```bash
-/Applications/XAMPP/xamppfiles/bin/mysql -h127.0.0.1 -P3307 -uroot -e "CREATE DATABASE restostock CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE restostock_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+mongosh --eval "db.version()"
 ```
+
+**2. La base n'a pas besoin d'être créée** : MongoDB crée la base `restostock` et ses
+collections automatiquement à la première écriture.
 
 **3. Configurer et installer le backend** :
 
@@ -74,19 +83,20 @@ npm install
 
 Ouvrir `backend/.env` et :
 
-- vérifier `DB_PORT` (3307 avec ce XAMPP, 3306 par défaut ailleurs) et `DB_PASSWORD` ;
+- vérifier `MONGODB_URI` (par défaut `mongodb://127.0.0.1:27017/restostock`). Pour une base
+  partagée en ligne (MongoDB Atlas), il suffit d'y mettre l'adresse fournie par Atlas ;
 - choisir une valeur pour `SEED_PASSWORD` (au moins 10 caractères, avec des lettres et des chiffres) :
   c'est le mot de passe des comptes de démonstration.
 
-**4. Créer les tables et les comptes de démonstration** :
+**4. Créer les comptes de démonstration** :
 
 ```bash
 npm run db:seed
 ```
 
-Les tables sont créées par la **migration** `src/database/migrations/…-InitialSchema.ts`,
-exécutée automatiquement à la connexion. Le seed ajoute ensuite les comptes de démonstration.
-Il peut être relancé sans créer de doublons.
+Le seed crée les index (e-mail unique, etc.) puis ajoute les comptes de démonstration.
+Il peut être relancé sans créer de doublons. Avec MongoDB, il n'y a pas de migration : la
+forme des documents est décrite par les schémas Mongoose (`*.schema.ts`).
 
 **5. Configurer et installer le frontend** :
 
@@ -136,8 +146,16 @@ Ce sont des données fictives. Le mot de passe de tous ces comptes est la valeur
 | fournisseur@restostock.test | Fournisseur | Fromagerie du Cap Bon (active) |
 | boucher@restostock.test | Fournisseur | Boucherie El Amen (**en attente** : connexion refusée tant que l'admin ne l'a pas activée) |
 
-**Repartir d'une base vide** : supprimer la base `restostock` dans phpMyAdmin, la recréer
-(étape 2), puis lancer `npm run db:seed` dans `backend/`.
+**Repartir d'une base vide** : supprimer la base puis relancer le seed :
+
+```bash
+mongosh restostock --eval "db.dropDatabase()"
+```
+
+```bash
+cd backend
+npm run db:seed
+```
 
 ## 5. Comment fonctionne le module (explication simple)
 
@@ -202,7 +220,7 @@ Protection du rôle administrateur :
 Chaque action importante enregistre une ligne dans `audit_logs` : auteur, rôle, organisation,
 action, cible, date, et les modifications (avant → après). Les clés qui ressemblent à un secret
 (`password`, `token`, `hash`…) sont **automatiquement masquées**. Un test vérifie qu'aucun mot
-de passe n'apparaît dans la table.
+de passe n'apparaît dans la collection.
 
 ### Pages
 
@@ -272,33 +290,47 @@ masqueraient vos modifications. On peut le forcer avec `NEXT_PUBLIC_ENABLE_SW=tr
   d'administration ne doivent de toute façon pas être mises en cache.
 - NestJS 12 utilise **Vitest** (et plus Jest) pour les tests.
 
-## 6. Base de données
+## 6. Base de données (MongoDB)
 
-| Table | Contenu |
+Une **collection** MongoDB est l'équivalent d'une table, et un **document** celui d'une ligne.
+Chaque collection est décrite par un **schéma Mongoose** (`backend/src/**/*.schema.ts`) qui
+fixe les champs, leurs types, les valeurs par défaut et les index.
+
+| Collection | Contenu |
 |---|---|
-| `organizations` | restaurants et fournisseurs : type, nom, statut (`PENDING`, `ACTIVE`, `SUSPENDED`) et motif, coordonnées |
-| `users` | identité, e-mail unique, empreinte du mot de passe, `isPlatformAdmin`, `mustChangePassword`, dernière connexion |
+| `organizations` | restaurants et fournisseurs : type, nom, statut (`PENDING`, `ACTIVE`, `SUSPENDED`) et motif, coordonnées. Pour un restaurant, ses **paramètres sont rangés dans le même document** (sous-document `settings`) |
+| `users` | identité, e-mail unique, empreinte du mot de passe (jamais renvoyée), `isPlatformAdmin`, `mustChangePassword`, dernière connexion |
 | `memberships` | « affectation » : une personne, une organisation, un rôle, des délégations, un statut. Une personne peut en avoir plusieurs |
-| `sessions` | empreinte du jeton, affectation active, expiration, révocation, appareil, IP |
-| `login_attempts` | tentatives réussies ou échouées (limitation et tableau de bord) |
-| `audit_logs` | historique (sans clé étrangère : une ligne survit à la suppression de sa cible) |
-| `restaurant_settings` | paramètres, une ligne par restaurant |
+| `sessions` | empreinte du jeton, affectation active, expiration, révocation, appareil, IP. Supprimées automatiquement à expiration (index TTL) |
+| `login_attempts` | tentatives réussies ou échouées (limitation et tableau de bord), conservées 30 jours (index TTL) |
+| `audit_logs` | historique ; les noms sont copiés au moment de l'action pour rester lisibles |
 
-Relations :
+Références entre documents (l'équivalent des clés étrangères) :
 
-- `organizations 1─N memberships N─1 users`
-- `users 1─N sessions N─1 memberships`
-- `organizations 1─1 restaurant_settings`
+- `memberships.userId` → `users._id`, `memberships.organizationId` → `organizations._id`
+- `sessions.userId` → `users._id`, `sessions.membershipId` → `memberships._id`
 
-Les montants utilisent le type `DECIMAL` (jamais de nombre à virgule flottante). Les dates sont
-stockées en UTC et affichées dans le fuseau du restaurant.
+Choix techniques :
+
+- **Identifiants** : UUID aléatoires (et non l'ObjectId de MongoDB, qui contient la date de
+  création et un compteur). Le cahier demande des identifiants non prévisibles.
+- **Montants** : type `Decimal128`, un nombre décimal exact (jamais de virgule flottante, RG-03).
+- **Dates** : stockées en UTC et affichées dans le fuseau du restaurant.
+- **Jointures** : MongoDB n'a pas de JOIN. La liste des utilisateurs utilise un pipeline
+  d'agrégation (`$lookup`) ; ailleurs, deux requêtes sont assemblées en mémoire.
+- **Pas de transaction sur plusieurs documents** : une installation MongoDB simple ne le
+  permet pas (il faudrait un « replica set »). On s'appuie donc sur des écritures atomiques
+  sur un seul document (ex. : tous les paramètres en une écriture), sur des index uniques (un
+  e-mail ne peut pas exister deux fois, même en cas de double clic), et sur une annulation
+  manuelle si une création en plusieurs étapes échoue (compte supprimé si son affectation
+  n'a pas pu être créée).
 
 ## 7. Tests et vérifications
 
 ```bash
 cd backend
 npm test           # 23 tests unitaires : permissions, guards, validation, masquage des secrets
-npm run test:e2e   # 29 tests de bout en bout sur la base restostock_test (MySQL doit être démarré)
+npm run test:e2e   # 29 tests de bout en bout sur la base MongoDB restostock_test (MongoDB doit tourner)
 npm run lint
 ```
 
