@@ -282,8 +282,10 @@ choisir une stratégie par type de données et ne jamais cacher de données priv
 
 - Validez ensemble les noms des permissions et la matrice ci-dessus. Le cahier dit que le chef a
   les coûts et achats « selon délégation ».
-- Inscription en ligne des fournisseurs (FOU-01) : module 5 (Marketplace) ? Elle devra créer
-  l'organisation au statut `PENDING`.
+- Inscription des fournisseurs (FOU-01, B2B-01) : **faite par le module 1** (`/inscription-fournisseur`,
+  route `POST /api/public/supplier-registrations`). Le profil saisi (zones desservies, modes de
+  paiement) est dans `organizations.supplierProfile`. Le module 5 peut l'enrichir et gère le
+  catalogue.
 - Comptes clients (commande en ligne) : module 4 (Commandes) ?
 - Permissions propres à la finance (dépenses, caisse) : le module 6 pourra en ajouter
   (ex. `finance.manage`) en suivant la procédure ci-dessus.

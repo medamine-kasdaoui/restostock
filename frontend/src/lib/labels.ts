@@ -44,11 +44,17 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   USER_REACTIVATED: "Compte réactivé",
   USER_SESSIONS_REVOKED: "Sessions fermées",
   ORGANIZATION_CREATED: "Organisation créée",
+  SUPPLIER_REGISTERED: "Inscription d'un fournisseur",
   ORGANIZATION_UPDATED: "Organisation modifiée",
   ORGANIZATION_ACTIVATED: "Organisation activée",
   ORGANIZATION_SUSPENDED: "Organisation suspendue",
   ORGANIZATION_OWNER_ADDED: "Responsable ajouté",
   SETTINGS_UPDATED: "Paramètres modifiés",
+};
+
+export const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  CASH: "Espèces",
+  ONLINE: "Paiement en ligne",
 };
 
 export const DAY_LABELS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
@@ -80,4 +86,6 @@ export const FIELD_LABELS: Record<string, string> = {
   ownerEmail: "E-mail du responsable",
   ownerRole: "Rôle du responsable",
   organization: "Organisation",
+  deliveryZones: "Zones desservies",
+  paymentMethods: "Modes de paiement",
 };

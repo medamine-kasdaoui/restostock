@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 import { Logo } from "./Logo";
 
 /** Mise en page des ecrans hors App Shell (connexion, choix d'organisation, mot de passe). */
-export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+export function AuthCard({ title, subtitle, children, wide = false }: { title: string; subtitle?: string; children: ReactNode; wide?: boolean }) {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center px-4 py-10">
-      <div className="w-full max-w-sm">
+      <div className={`w-full ${wide ? "max-w-2xl" : "max-w-sm"}`}>
         <div className="mb-6 flex justify-center">
           <Logo />
         </div>

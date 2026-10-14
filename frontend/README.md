@@ -30,6 +30,15 @@ Next.js s'occupe de l'interface et relaie les appels `/api` vers NestJS. Le navi
 parle donc qu'à une seule adresse : le cookie de session fonctionne sans configuration CORS,
 et le Service Worker peut facilement exclure `/api` du cache.
 
+**Qui crée quels comptes ?**
+
+| Compte | Créé par |
+|---|---|
+| Administrateur technique (« super admin », propriétaire de la plateforme) | le seed ; il vend l'application aux restaurants |
+| Restaurant et son patron | l'admin technique. Il peut ajouter d'autres patrons, par exemple des associés ; un patron ne peut jamais en créer un |
+| Chef, caissier, livreur | le patron de **son** restaurant |
+| Fournisseur | **le fournisseur lui-même**, via `/inscription-fournisseur`. Son compte reste en attente jusqu'à la validation par l'admin technique (B2B-01). L'admin peut aussi en créer un directement |
+
 **Plusieurs restaurants, sans limite.** Chaque restaurant (et chaque fournisseur) est une
 *organisation*. Chaque personne y est rattachée avec un rôle (collection `memberships`). Toutes
 les requêtes sont filtrées par l'organisation de la session : un patron ne voit et ne
@@ -201,7 +210,7 @@ suffit pas** : l'interface masque bien les boutons, mais c'est toujours le serve
 | Créer, modifier, désactiver chefs, caissiers, livreurs | ❌ | ✅ son restaurant | ❌ | ❌ | ❌ | ❌ |
 | Accorder des délégations (coûts, valider ou réceptionner un achat) | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ |
 | **Attribuer le rôle Patron** | ✅ (seul) | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Créer, activer, suspendre restaurants et fournisseurs | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Créer, activer, suspendre restaurants et fournisseurs ; valider ou refuser les inscriptions de fournisseurs | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Historique | ✅ actions plateforme | ✅ son restaurant | ❌ | ❌ | ❌ | ❌ |
 | Paramètres du restaurant | ❌ | ✅ modifier | lecture | lecture | ❌ | ❌ |
 
@@ -226,7 +235,8 @@ de passe n'apparaît dans la collection.
 
 | Page | Qui | Contenu |
 |---|---|---|
-| `/connexion` | tous | formulaire validé, messages d'erreur clairs, avertissement hors ligne |
+| `/connexion` | tous | formulaire validé, messages d'erreur clairs, avertissement hors ligne, lien « Créer un compte fournisseur » |
+| `/inscription-fournisseur` | public (sans connexion) | inscription d'un fournisseur : entreprise, zones desservies, modes de paiement, compte et mot de passe choisi. Le compte reste **en attente** jusqu'à la validation par l'admin technique (B2B-01) |
 | `/choisir-organisation` | personne rattachée à plusieurs organisations | choix explicite du contexte |
 | `/mot-de-passe` | compte avec mot de passe provisoire | changement obligatoire |
 | `/admin` | patron, admin technique | tableau de bord calculé à partir de la base |
@@ -330,7 +340,7 @@ Choix techniques :
 ```bash
 cd backend
 npm test           # 23 tests unitaires : permissions, guards, validation, masquage des secrets
-npm run test:e2e   # 29 tests de bout en bout sur la base MongoDB restostock_test (MongoDB doit tourner)
+npm run test:e2e   # 33 tests de bout en bout sur la base MongoDB restostock_test (MongoDB doit tourner)
 npm run lint
 ```
 
@@ -343,7 +353,7 @@ npm run build
 
 ### Ce qui a été testé
 
-- **Tests automatiques** (52, tous réussis) :
+- **Tests automatiques** (56, tous réussis) :
   - connexion, cookie `httpOnly` et `SameSite`, déconnexion qui invalide la session ;
   - le jeton n'est jamais stocké en clair ;
   - même message d'erreur pour un e-mail inconnu ;
@@ -359,6 +369,7 @@ npm run build
   - persistance en base (empreinte bcrypt, e-mail normalisé) ;
   - historique sans aucun mot de passe ;
   - création d'un restaurant et activation d'un fournisseur ;
+  - inscription d'un fournisseur : compte en attente, connexion refusée avant validation, impossible de s'activer soi-même ou de choisir son rôle, e-mail déjà utilisé refusé sans laisser d'organisation orpheline ;
   - « dernier patron » protégé ;
   - suspension d'un restaurant qui déconnecte toute son équipe ;
   - chiffres exacts du tableau de bord.
@@ -392,8 +403,6 @@ npm run build
 
 ## 8. Hors périmètre (à coordonner)
 
-- Auto-inscription des fournisseurs (FOU-01) : module 4. Ici, l'admin technique crée et active
-  les fournisseurs (B2B-01).
 - Comptes clients (commande en ligne) : module commandes.
 - Tables et QR, créneaux : module commandes. Les paramètres exposent déjà la devise, les
   horaires, les modes de service, les frais de livraison et le délai d'expiration.
