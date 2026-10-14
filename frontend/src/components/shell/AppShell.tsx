@@ -1,0 +1,52 @@
+import type { ReactNode } from "react";
+import { navFor } from "@/lib/navigation";
+import type { MeResponse } from "@/lib/types";
+import { Logo } from "./Logo";
+import { LogoutButton } from "./LogoutButton";
+import { BottomNav, SideNav } from "./NavLinks";
+
+/**
+ * App Shell (chapitre 2) : structure fixe (en-tete + navigation) autour d'une
+ * zone de contenu qui change d'une page a l'autre.
+ * - Telephone (par defaut, "mobile-first") : en-tete compact + barre en bas.
+ * - Ordinateur (lg:) : barre laterale a gauche.
+ * Composant SERVEUR : il recoit l'utilisateur deja charge ; seuls les liens
+ * (qui ont besoin de l'URL courante) sont des composants client.
+ */
+export function AppShell({ me, children }: { me: MeResponse; children: ReactNode }) {
+  const items = navFor(me.user.permissions);
+  const context = me.user.organizationName ?? "Plateforme RestoStock";
+  return (
+    <div className="min-h-screen lg:flex">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white p-4 lg:flex lg:sticky lg:top-0 lg:h-screen">
+        <Logo />
+        <div className="mt-6 rounded-lg bg-slate-50 p-3">
+          <p className="truncate text-sm font-semibold text-slate-900">{context}</p>
+          <p className="truncate text-xs text-slate-600">
+            {me.user.firstName} {me.user.lastName} · {me.user.roleLabel}
+          </p>
+        </div>
+        <div className="mt-4 flex-1">
+          <SideNav items={items} />
+        </div>
+        <LogoutButton />
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-2 backdrop-blur lg:hidden">
+          <Logo compact />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-slate-900">{context}</p>
+            <p className="truncate text-xs text-slate-600">{me.user.roleLabel}</p>
+          </div>
+        </header>
+        {/* pb-24 : laisse la place a la barre du bas sur telephone. */}
+        <main id="contenu" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-8">
+          {children}
+        </main>
+      </div>
+
+      <BottomNav items={items} />
+    </div>
+  );
+}

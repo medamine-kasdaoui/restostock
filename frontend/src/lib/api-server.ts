@@ -1,0 +1,81 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import { can, type Permission } from "./permissions";
+import type { MeResponse } from "./types";
+
+/**
+ * Appels a l'API depuis les COMPOSANTS SERVEUR.
+ * "server-only" provoque une erreur de build si ce fichier est importe dans un
+ * composant client : l'adresse interne du backend ne fuit jamais vers le navigateur.
+ */
+const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:4000";
+
+export class ServerApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function call(path: string): Promise<Response> {
+  // On transmet le cookie de session du visiteur : le backend sait ainsi qui demande.
+  const cookieHeader = (await cookies()).toString();
+  try {
+    return await fetch(`${BACKEND_URL}/api${path}`, {
+      headers: { cookie: cookieHeader, accept: "application/json" },
+      cache: "no-store", // donnees personnelles : jamais de cache cote serveur
+    });
+  } catch {
+    throw new ServerApiError(503, "BACKEND_UNREACHABLE", "Le serveur RestoStock est injoignable.");
+  }
+}
+
+/**
+ * GET authentifie. Gere les cas communs a toutes les pages :
+ * 401 -> page de connexion ; mot de passe provisoire ou organisation non choisie -> page dediee.
+ * Retourne null pour un 404 (la page affiche alors notFound()).
+ */
+export async function apiGet<T>(path: string): Promise<T | null> {
+  const res = await call(path);
+  if (res.ok) return (await res.json()) as T;
+  const body = (await res.json().catch(() => null)) as { code?: string; message?: string } | null;
+  if (res.status === 401) redirect("/connexion?expire=1");
+  if (body?.code === "PASSWORD_CHANGE_REQUIRED") redirect("/mot-de-passe");
+  if (body?.code === "ORGANIZATION_REQUIRED") redirect("/choisir-organisation");
+  if (res.status === 404) return null;
+  throw new ServerApiError(res.status, body?.code ?? "ERROR", body?.message ?? "Erreur inattendue du serveur.");
+}
+
+/**
+ * Personne connectee, ou null. cache() de React : plusieurs composants de la
+ * meme page peuvent l'appeler sans multiplier les requetes au backend.
+ */
+export const getMe = cache(async (): Promise<MeResponse | null> => {
+  const jar = await cookies();
+  if (!jar.has(process.env.SESSION_COOKIE_NAME ?? "rs_session")) return null;
+  const res = await call("/auth/me");
+  if (res.status === 401) return null;
+  if (!res.ok) throw new ServerApiError(res.status, "ERROR", "Impossible de vérifier votre session.");
+  return (await res.json()) as MeResponse;
+});
+
+/** Exige une session valide et un contexte complet, sinon redirige au bon endroit. */
+export async function requireMe(): Promise<MeResponse> {
+  const me = await getMe();
+  if (!me) redirect("/connexion");
+  if (me.user.mustChangePassword) redirect("/mot-de-passe");
+  if (me.needsOrganizationChoice) redirect("/choisir-organisation");
+  return me;
+}
+
+/** Page d'accueil adaptee au profil apres connexion. */
+export function homeFor(me: MeResponse): string {
+  if (me.user.mustChangePassword) return "/mot-de-passe";
+  if (me.needsOrganizationChoice) return "/choisir-organisation";
+  return can(me.user, "admin.dashboard.view" as Permission) ? "/admin" : "/accueil";
+}

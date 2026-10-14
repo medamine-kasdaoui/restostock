@@ -1,0 +1,105 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { api, ApiError, OFFLINE_MESSAGE } from "@/lib/api-client";
+import type { MeResponse } from "@/lib/types";
+import { Button } from "../ui/Button";
+import { Field, fieldA11y, inputClass } from "../ui/Field";
+import { Icon } from "../ui/Icon";
+import { Alert } from "../ui/States";
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Ou aller apres la connexion (meme logique que homeFor cote serveur). */
+function nextPage(me: MeResponse) {
+  if (me.user.mustChangePassword) return "/mot-de-passe";
+  if (me.needsOrganizationChoice) return "/choisir-organisation";
+  return me.user.permissions.includes("admin.dashboard.view") ? "/admin" : "/accueil";
+}
+
+export function LoginForm() {
+  const router = useRouter();
+  const online = useOnlineStatus();
+  // State local du formulaire (chapitre 4 : useState).
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setMessage(null);
+    // Verification immediate dans le navigateur (confort) ; le serveur revérifie tout.
+    const local: Record<string, string> = {};
+    if (!EMAIL.test(email.trim())) local.email = "Saisissez une adresse e-mail valide.";
+    if (!password) local.password = "Saisissez votre mot de passe.";
+    setErrors(local);
+    if (Object.keys(local).length > 0) return;
+
+    setLoading(true);
+    try {
+      const me = await api<MeResponse>("/auth/login", { method: "POST", body: { email: email.trim(), password } });
+      router.replace(nextPage(me));
+      router.refresh();
+    } catch (err) {
+      setLoading(false);
+      if (err instanceof ApiError) {
+        setErrors(err.fields);
+        setMessage(err.message);
+      } else {
+        setMessage("Une erreur inattendue est survenue.");
+      }
+      setPassword("");
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="space-y-4">
+      {!online && <Alert tone="warning">{OFFLINE_MESSAGE}</Alert>}
+      {message && <Alert tone="error">{message}</Alert>}
+
+      <Field id="email" label="Adresse e-mail" error={errors.email} required>
+        <input
+          {...fieldA11y("email", errors.email)}
+          type="email"
+          autoComplete="username"
+          inputMode="email"
+          className={inputClass}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+        />
+      </Field>
+
+      <Field id="password" label="Mot de passe" error={errors.password} required>
+        <div className="relative">
+          <input
+            {...fieldA11y("password", errors.password)}
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            className={`${inputClass} pr-12`}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500 hover:text-slate-800"
+            aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+          >
+            <Icon name={showPassword ? "eyeOff" : "eye"} />
+          </button>
+        </div>
+      </Field>
+
+      <Button type="submit" loading={loading} disabled={!online} className="w-full">
+        Se connecter
+      </Button>
+    </form>
+  );
+}

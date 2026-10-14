@@ -1,0 +1,40 @@
+import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
+import { OfflineBanner } from "@/components/pwa/OfflineBanner";
+import { RegisterSW } from "@/components/pwa/RegisterSW";
+import "./globals.css";
+
+const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+
+export const metadata: Metadata = {
+  title: { default: "RestoStock AI", template: "%s · RestoStock AI" },
+  description: "Administration de RestoStock AI : comptes, rôles, historique et paramètres.",
+  icons: {
+    icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: "/icons/apple-touch-icon.png",
+  },
+};
+
+// Next 16 : theme-color se declare dans "viewport" (et non plus dans <head> comme dans le workshop).
+export const viewport: Viewport = {
+  themeColor: "#0f766e",
+  width: "device-width",
+  initialScale: 1,
+};
+
+/**
+ * Layout racine : volontairement SANS lecture de session, pour rester statique.
+ * C'est la partie fixe de l'App Shell que le Service Worker peut servir hors ligne
+ * (via la page /hors-ligne). Les pages connectees ajoutent leur propre layout.
+ */
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="fr" className={`${inter.variable} h-full`}>
+      <body className="min-h-full">
+        <OfflineBanner />
+        {children}
+        <RegisterSW />
+      </body>
+    </html>
+  );
+}

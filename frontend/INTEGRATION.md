@@ -1,0 +1,239 @@
+# Guide d'intégration pour l'équipe (modules 2 à 5)
+
+Le module 1 fournit l'authentification, les permissions, l'isolation par organisation,
+l'historique et les paramètres. Ce guide explique comment **protéger vos API et vos pages**
+sans rien réinventer.
+
+> Règle d'or : **l'organisation vient toujours de la session**, jamais d'un paramètre envoyé
+> par le client. Filtrez *chaque* requête avec `auth.organizationId`.
+
+---
+
+## 1. Données disponibles sur l'utilisateur connecté
+
+### Côté backend : `AuthContext`
+
+Défini dans `backend/src/common/auth-context.ts`. Il est recalculé à chaque requête à partir de
+la base.
+
+| Champ | Type | Exemple |
+|---|---|---|
+| `userId` | uuid | identifiant de la personne |
+| `email`, `firstName`, `lastName` | string | |
+| `isPlatformAdmin` | boolean | vrai seulement pour l'admin technique |
+| `role` | `PATRON` · `CHEF` · `CAISSIER` · `LIVREUR` · `FOURNISSEUR` · `ADMIN_TECH` · `null` | rôle **dans l'organisation active** |
+| `membershipId` | uuid · null | affectation active |
+| `organizationId` | uuid · null | **à utiliser pour filtrer vos données** |
+| `organizationName` | string · null | |
+| `organizationType` | `RESTAURANT` · `SUPPLIER` · null | |
+| `permissions` | string[] | permissions effectives : rôle + délégations |
+| `mustChangePassword` | boolean | déjà bloqué par le serveur, vous n'avez rien à faire |
+| `sessionId` | uuid | |
+
+### Côté frontend : `MeResponse`
+
+Défini dans `frontend/src/lib/types.ts` et renvoyé par `GET /api/auth/me`. Il contient
+`user` (les mêmes champs, sans `sessionId`, plus `roleLabel`), `timezone` (le fuseau du
+restaurant) et `memberships`.
+
+## 2. Protéger une API (NestJS)
+
+**Tout est protégé par défaut.** Les guards globaux (`SessionGuard` puis `PermissionGuard`)
+s'appliquent à **toutes** les routes, y compris les vôtres. Une route sans décorateur exige
+donc déjà une session valide et une organisation active.
+
+```ts
+// backend/src/stock/stock.controller.ts (exemple pour le module stock)
+import { Body, Controller, Get, Post } from '@nestjs/common';
+import type { AuthContext } from '../common/auth-context.js';
+import { CurrentAuth, requireOrganization, RequirePermission } from '../common/decorators.js';
+import { Permission } from '../common/permissions.js';
+import { AuditService } from '../audit/audit.service.js';
+
+@Controller('ingredients')
+export class IngredientsController {
+  constructor(private readonly service: IngredientsService, private readonly audit: AuditService) {}
+
+  @Get()
+  @RequirePermission(Permission.STOCK_READ)
+  list(@CurrentAuth() auth: AuthContext) {
+    const ctx = requireOrganization(auth); // 403 si aucune organisation n'est active
+    return this.service.findAll(ctx.organizationId); // filtre OBLIGATOIRE
+  }
+
+  @Post(':id/corrections')
+  @RequirePermission(Permission.STOCK_ADJUST)
+  async correct(@CurrentAuth() auth: AuthContext /* , @Body() dto: CorrectionDto */) {
+    const ctx = requireOrganization(auth);
+    // ... votre logique, dans une transaction ...
+    await this.audit.record({
+      auth: ctx,
+      organizationId: ctx.organizationId,
+      action: 'STOCK_CORRECTED', // ajoutez-le dans audit/audit-actions.ts
+      target: { type: 'INGREDIENT', id: '…', label: 'Tomates' },
+      details: { quantity: { before: '2000', after: '1800' }, reason: 'Perte' },
+    });
+  }
+}
+```
+
+Décorateurs disponibles (`backend/src/common/decorators.ts`) :
+
+| Décorateur | Effet |
+|---|---|
+| `@RequirePermission(P1, P2…)` | exige **toutes** les permissions listées, sinon 403 |
+| `@CurrentAuth()` | injecte l'`AuthContext` |
+| `requireOrganization(auth)` | garantit une organisation active et affine le type |
+| `@Public()` | route sans connexion (ex. menu QR public). À utiliser avec précaution |
+| `@AllowWithoutOrganization()` | rarement utile (profil, choix d'organisation) |
+
+**Ressource d'une autre organisation :** cherchez avec `{ id, organizationId: auth.organizationId }`.
+Si rien n'est trouvé, renvoyez **404** (`Errors.notFound()`) plutôt que 403, pour ne pas
+confirmer que l'élément existe.
+
+**Données de deux parties (place de marché)** : une commande fournisseur est lisible par
+l'organisation acheteuse **ou** vendeuse. Écrivez par exemple
+`WHERE (buyerOrganizationId = :org OR sellerOrganizationId = :org)`.
+
+**Erreurs :** utilisez `AppError` ou `Errors` (`common/errors.ts`). Le format est toujours
+`{ statusCode, code, message, fields? }`, avec un message en français, que le frontend
+affiche directement.
+
+**Validation :** créez un DTO avec `class-validator`, comme `users/dto/*.ts`. Le
+`ValidationPipe` global refuse les champs inconnus. **Ne mettez jamais `organizationId` dans
+un DTO.**
+
+### Permissions déjà prévues pour vous
+
+Elles sont définies dans `backend/src/common/permissions.ts`, et leur copie d'affichage se
+trouve dans `frontend/src/lib/permissions.ts`.
+
+| Permission | Patron | Chef | Caissier | Livreur | Fournisseur |
+|---|---|---|---|---|---|
+| `stock.read` | ✅ | ✅ | | | |
+| `stock.manage` (ingrédients, inventaires) | ✅ | délégation | | | |
+| `stock.adjust` (pertes, corrections) | ✅ | ✅ | | | |
+| `menu.read` | ✅ | ✅ | ✅ | | |
+| `menu.manage` | ✅ | | | | |
+| `menu.suspend` | ✅ | ✅ | | | |
+| `costs.view` (coûts matière, marges) | ✅ | délégation | ❌ | | |
+| `orders.take`, `orders.cancel`, `payments.record`, `pickup.confirm` | ✅ | | ✅ | | |
+| `orders.kitchen` | ✅ | ✅ | | | |
+| `delivery.handle` | | | | ✅ | |
+| `purchase.request` | ✅ | ✅ | | | |
+| `purchase.approve` | ✅ | délégation | | | |
+| `purchase.receive` | ✅ | délégation | délégation | | |
+| `analytics.view` | ✅ | | | | |
+| `supplier.catalog.manage`, `supplier.orders.manage`, `supplier.payments.manage` | | | | | ✅ |
+
+**Besoin d'une nouvelle permission ?**
+
+1. Ajoutez-la dans `Permission`.
+2. Ajoutez-la aux rôles concernés dans `ROLE_PERMISSIONS`, ou dans `DELEGABLE_PERMISSIONS` si
+   c'est une délégation.
+3. Recopiez-la dans `frontend/src/lib/permissions.ts`. Si c'est une délégation, ajoutez aussi
+   son libellé dans `frontend/src/lib/labels.ts`.
+4. Lancez `npm test` : les tests de `permissions.spec.ts` vérifient qu'aucune délégation ne
+   donne de droit d'administration.
+
+## 3. Ajouter vos tables
+
+1. Créez l'entité. Elle doit porter une colonne `organizationId` (`varchar(36)`), avec un index.
+2. Ajoutez-la dans `backend/src/database/entities.ts`. Une entité absente de cette liste est
+   ignorée **en silence**.
+3. Générez la migration, puis ajoutez le fichier créé dans
+   `backend/src/database/migrations/index.ts` :
+
+   ```bash
+   cd backend
+   npm run migration:generate -- AddStockTables
+   ```
+
+4. Redémarrez l'API : les migrations s'appliquent automatiquement.
+
+Pour les colonnes `null` possibles, indiquez toujours le `type` explicitement :
+`@Column({ type: 'varchar', length: 36, nullable: true })`. Utilisez `decimal` pour les
+quantités et les montants (RG-03).
+
+## 4. Paramètres du restaurant
+
+Injectez `SettingsService` (module global) et appelez :
+
+```ts
+const s = await this.settings.getForOrganization(ctx.organizationId);
+// s.currency, s.currencyDecimals, s.timezone, s.openingHours, s.serviceModes,
+// s.deliveryFee (chaîne décimale), s.pendingOrderTimeoutMinutes
+```
+
+## 5. Protéger une page (Next.js)
+
+Les pages connectées vont dans `frontend/src/app/(app)/…`. Elles reçoivent automatiquement
+l'App Shell et la redirection vers `/connexion`.
+
+```tsx
+// frontend/src/app/(app)/stock/page.tsx
+import { Forbidden, PageHeader } from "@/components/ui/States";
+import { apiGet, requireMe } from "@/lib/api-server";
+import { can, Permission } from "@/lib/permissions";
+
+export default async function StockPage() {
+  const me = await requireMe(); // session obligatoire (sinon redirection)
+  if (!can(me.user, Permission.STOCK_READ)) return <Forbidden />; // affichage seulement
+  const data = await apiGet<Ingredient[]>("/ingredients"); // le backend revérifie tout
+  if (!data) return <Forbidden />;
+  return <PageHeader title="Stock" />;
+}
+```
+
+Dans un **composant client** (formulaire, bouton), appelez l'API avec `api()` :
+
+```tsx
+"use client";
+import { api, ApiError } from "@/lib/api-client";
+
+try {
+  await api("/ingredients", { method: "POST", body: values });
+} catch (err) {
+  if (err instanceof ApiError) {
+    setErrors(err.fields); // erreurs par champ venant du serveur
+    setMessage(err.message); // message en français
+  }
+}
+```
+
+`api()` gère déjà le mode hors ligne (message clair), les sessions expirées (redirection) et le
+mot de passe provisoire.
+
+**Ajouter une entrée au menu** : modifiez `frontend/src/lib/navigation.ts`
+(`href`, `label`, `icon`, `permission`). Sur mobile, la barre du bas affiche au plus 5 entrées :
+au-delà, il faudra ajouter ensemble une page « Plus ».
+
+**Composants réutilisables** dans `frontend/src/components/ui` :
+
+- `Button` et `LinkButton`, avec un état `loading` contre le double clic ;
+- `Field` et `fieldA11y` (libellé, aide, erreur accessible), `inputClass` ;
+- `Card`, `Badge` (texte et icône, pas seulement une couleur) ;
+- `EmptyState`, `Alert`, `PageHeader`, `StatCard`, `Forbidden` ;
+- `Pagination`, `ConfirmDialog` ;
+- le hook `useOnlineStatus()`.
+
+**Ajouter une page au proxy** : listez votre chemin dans `matcher` de `frontend/src/proxy.ts`
+pour profiter de la redirection immédiate vers `/connexion` quand il n'y a pas de cookie. Ce
+n'est qu'un confort : la vraie protection reste le backend.
+
+## 6. PWA et données sensibles
+
+`public/sw.js` ne met **jamais** en cache `/api/*` ni les pages HTML. Si votre module a besoin
+de données consultables hors ligne (le menu public, par exemple), discutons-en avant : il faut
+choisir une stratégie par type de données et ne jamais cacher de données privées.
+
+## 7. Points à décider ensemble
+
+- Validez ensemble les noms des permissions et la matrice ci-dessus. Le cahier dit que le chef a
+  les coûts et achats « selon délégation ».
+- Inscription en ligne des fournisseurs (FOU-01) : module 4 ? Elle devra créer l'organisation
+  au statut `PENDING`.
+- Comptes clients (commande en ligne) : module 3 ?
+- Codes d'action de l'historique pour ACC-04 : prix, corrections de stock, annulations,
+  remboursements.
+- Menu « Plus » sur mobile quand il y aura plus de 5 entrées.
