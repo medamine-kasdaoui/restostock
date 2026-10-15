@@ -4,6 +4,9 @@ Projet d'équipe (6 membres). Ce dépôt contient le **module 1** : connexion et
 comptes (administrateurs, employés, fournisseurs), rôles et permissions, tableau de bord
 administratif, historique des actions et paramètres du restaurant.
 
+> **Nouveau dans l'équipe ?** Commencez par [GUIDE-EQUIPE.md](GUIDE-EQUIPE.md) : installation, comptes de
+> démonstration, règles Git et problèmes fréquents.
+
 Les modules inventaire (2), production et recettes (3), commandes (4), marketplace (5) et
 finance (6) sont développés par les autres membres. Ils s'appuient sur ce module : voir [INTEGRATION.md](INTEGRATION.md).
 
