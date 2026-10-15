@@ -97,9 +97,8 @@ Ouvrir `backend/.env` et :
 
 - vérifier `MONGODB_URI` (par défaut `mongodb://127.0.0.1:27017/restostock`). Pour une base
   partagée en ligne (MongoDB Atlas), il suffit d'y mettre l'adresse fournie par Atlas ;
-- choisir une valeur pour `SEED_PASSWORD` (au moins 8 caractères) : c'est le mot de passe des
-  comptes de démonstration. `ADMIN_PASSWORD` (facultatif) donne un mot de passe différent au
-  compte `admin@restostock.test`.
+- les mots de passe des comptes de démonstration sont déjà prévus : `ADMIN_PASSWORD=00000000`
+  pour le super admin et `SEED_PASSWORD=12345678` pour les autres comptes.
 
 **4. Créer les comptes de démonstration** :
 
@@ -147,17 +146,18 @@ npm start
 
 ### Comptes de démonstration
 
-Ce sont des données fictives. Le mot de passe de tous ces comptes est la valeur `SEED_PASSWORD` de `backend/.env`.
+Données fictives, identiques pour toute l'équipe. Relancer `npm run db:seed` remet ces mots
+de passe.
 
-| E-mail | Rôle | Organisation |
-|---|---|---|
-| admin@restostock.test | Administrateur technique | (plateforme) |
-| patron@restostock.test | Patron | Le Jasmin (restaurant) |
-| chef@restostock.test | Chef (délégation : réception des achats) | Le Jasmin |
-| caissier@restostock.test | Caissier | Le Jasmin |
-| livreur@restostock.test | Livreur | Le Jasmin |
-| fournisseur@restostock.test | Fournisseur | Fromagerie du Cap Bon (active) |
-| boucher@restostock.test | Fournisseur | Boucherie El Amen (**en attente** : connexion refusée tant que l'admin ne l'a pas activée) |
+| E-mail | Mot de passe | Rôle | Organisation |
+|---|---|---|---|
+| admin@restostock.test | `00000000` | Super admin (administrateur technique) | (plateforme) |
+| patron@restostock.test | `12345678` | Patron | Le Jasmin (restaurant) |
+| chef@restostock.test | `12345678` | Chef (délégation : réception des achats) | Le Jasmin |
+| caissier@restostock.test | `12345678` | Caissier | Le Jasmin |
+| livreur@restostock.test | `12345678` | Livreur | Le Jasmin |
+| fournisseur@restostock.test | `12345678` | Fournisseur | Fromagerie du Cap Bon (active) |
+| boucher@restostock.test | `12345678` | Fournisseur | Boucherie El Amen (**en attente** : connexion refusée tant que l'admin ne l'a pas activée) |
 
 **Repartir d'une base vide** : supprimer la base puis relancer le seed :
 

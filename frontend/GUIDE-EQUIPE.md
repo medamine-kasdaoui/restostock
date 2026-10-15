@@ -68,9 +68,8 @@ npm install
 cp .env.example .env
 ```
 
-Ouvrez `backend/.env` et mettez une valeur à `SEED_PASSWORD`. C'est le mot de passe de **tous**
-les comptes de démonstration : au moins 8 caractères,
-par exemple `Demo2026resto`. Chacun choisit le sien : il ne sert que sur votre ordinateur.
+Rien à modifier dans `backend/.env` : les mots de passe des comptes de démonstration sont déjà
+prévus (voir la section 5). Créez les comptes :
 
 ```bash
 npm run db:seed
@@ -108,18 +107,21 @@ Ouvrez ensuite **http://localhost:3000** dans votre navigateur.
 
 ## 5. Comptes de démonstration
 
-Le mot de passe de tous ces comptes est la valeur `SEED_PASSWORD` que **vous** avez mise dans
-`backend/.env`. Ce sont des données fictives, propres à votre ordinateur.
+Les mêmes pour toute l'équipe. Ils sont créés par `npm run db:seed`. Ce sont des données
+fictives, sur votre ordinateur uniquement.
 
-| E-mail | Rôle | Organisation | Ce qu'il voit |
+| E-mail | Mot de passe | Rôle | Ce qu'il voit |
 |---|---|---|---|
-| `admin@restostock.test` | Administrateur technique | (plateforme) | organisations, validation des fournisseurs, historique. **Aucun** module métier |
-| `patron@restostock.test` | Patron | Le Jasmin | **tout** ce qui concerne son restaurant : les 5 modules, son équipe, les paramètres |
-| `chef@restostock.test` | Chef | Le Jasmin | Inventaire, Production, Commandes, Marketplace |
-| `caissier@restostock.test` | Caissier | Le Jasmin | Commandes, Finance |
-| `livreur@restostock.test` | Livreur | Le Jasmin | Commandes |
-| `fournisseur@restostock.test` | Fournisseur | Fromagerie du Cap Bon (active) | Marketplace, Finance |
-| `boucher@restostock.test` | Fournisseur | Boucherie El Amen (**en attente**) | connexion refusée tant que l'admin ne l'a pas validée |
+| `admin@restostock.test` | `00000000` | Super admin (administrateur technique) | organisations, validation des fournisseurs, historique. **Aucun** module métier |
+| `patron@restostock.test` | `12345678` | Patron du restaurant Le Jasmin | **tout** ce qui concerne son restaurant : les 5 modules, son équipe, les paramètres |
+| `chef@restostock.test` | `12345678` | Chef | Inventaire, Production, Commandes, Marketplace |
+| `caissier@restostock.test` | `12345678` | Caissier | Commandes, Finance |
+| `livreur@restostock.test` | `12345678` | Livreur | Commandes |
+| `fournisseur@restostock.test` | `12345678` | Fournisseur (Fromagerie du Cap Bon, active) | Marketplace, Finance |
+| `boucher@restostock.test` | `12345678` | Fournisseur (Boucherie El Amen, **en attente**) | connexion refusée tant que l'admin ne l'a pas validée (pour tester la validation) |
+
+Un mot de passe ne marche plus ? Relancez `npm run db:seed` : il remet ces mots de passe sans
+effacer vos données.
 
 **Quels comptes utiliser pour tester votre module ?**
 
@@ -190,8 +192,8 @@ Elles sont détaillées dans INTEGRATION.md.
 |---|---|
 | Erreur `ECONNREFUSED 127.0.0.1:27017` (ou « MongooseServerSelectionError ») au lancement de l'API | MongoDB n'est pas démarré. Mac : `brew services start mongodb-community@7.0` ; Windows : démarrer le service « MongoDB » |
 | « Variable d'environnement manquante » | Le fichier `backend/.env` n'existe pas : `cp .env.example .env` |
-| « SEED_PASSWORD absent ou trop faible » | Mettez une valeur valide dans `backend/.env` (8 caractères minimum) |
-| Le mot de passe de démo ne marche plus après avoir changé `SEED_PASSWORD` | Le seed ne modifie pas les comptes existants. Videz la base avec `mongosh restostock --eval "db.dropDatabase()"`, puis relancez `npm run db:seed` |
+| « SEED_PASSWORD absent ou trop court » | Votre `backend/.env` est ancien : recopiez `.env.example` (`cp .env.example .env`) |
+| Le mot de passe d'un compte de démo ne marche plus | Relancez `npm run db:seed` : il remet les mots de passe de la section 5 |
 | « Trop de tentatives » ou erreur 429 à la connexion | Protection anti-attaque : attendez 1 minute (ou 15 minutes après 5 mauvais mots de passe) |
 | Page « Impossible d'afficher cette page » | L'API (terminal 1) est arrêtée ou a planté : regardez ce terminal |
 | « Port 3000 (ou 4000) already in use » | Un ancien serveur tourne encore : fermez l'autre terminal |
