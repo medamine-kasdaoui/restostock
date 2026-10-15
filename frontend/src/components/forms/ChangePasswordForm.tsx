@@ -8,10 +8,8 @@ import { Alert } from "../ui/States";
 
 /** Memes regles que le serveur (common/password-policy.ts), affichees a l'avance. */
 export function passwordProblems(value: string): string | undefined {
-  if (value.length < 10) return "Au moins 10 caractères.";
+  if (value.length < 8) return "Au moins 8 caractères.";
   if (value.length > 72) return "72 caractères au maximum.";
-  if (!/[A-Za-z]/.test(value)) return "Au moins une lettre.";
-  if (!/\d/.test(value)) return "Au moins un chiffre.";
   return undefined;
 }
 
@@ -72,7 +70,7 @@ export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
       <Field id="currentPassword" label={forced ? "Mot de passe provisoire" : "Mot de passe actuel"} error={errors.currentPassword} required>
         <input {...fieldA11y("currentPassword", errors.currentPassword)} type="password" autoComplete="current-password" className={inputClass} value={current} onChange={(e) => setCurrent(e.target.value)} />
       </Field>
-      <Field id="newPassword" label="Nouveau mot de passe" error={errors.newPassword} hint="10 caractères minimum, avec au moins une lettre et un chiffre." required>
+      <Field id="newPassword" label="Nouveau mot de passe" error={errors.newPassword} hint="8 caractères minimum." required>
         <input {...fieldA11y("newPassword", errors.newPassword, "hint")} type="password" autoComplete="new-password" className={inputClass} value={next} onChange={(e) => setNext(e.target.value)} />
       </Field>
       <Field id="confirm" label="Confirmer le nouveau mot de passe" error={errors.confirm} required>

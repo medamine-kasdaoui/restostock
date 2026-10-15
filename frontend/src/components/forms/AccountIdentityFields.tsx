@@ -26,8 +26,8 @@ export function validateIdentity(v: IdentityValues, prefix = "", withPassword = 
   if (v.phone.trim() && !PHONE.test(v.phone.trim())) e[`${prefix}phone`] = "Numéro invalide (chiffres et espaces, 8 à 20).";
   if (withPassword) {
     const p = v.temporaryPassword;
-    if (p.length < 10 || !/[A-Za-z]/.test(p) || !/\d/.test(p)) {
-      e[`${prefix}temporaryPassword`] = "10 caractères minimum, avec au moins une lettre et un chiffre.";
+    if (p.length < 8 || p.length > 72) {
+      e[`${prefix}temporaryPassword`] = "8 caractères minimum (72 au maximum).";
     }
   }
   return e;

@@ -97,8 +97,9 @@ Ouvrir `backend/.env` et :
 
 - vérifier `MONGODB_URI` (par défaut `mongodb://127.0.0.1:27017/restostock`). Pour une base
   partagée en ligne (MongoDB Atlas), il suffit d'y mettre l'adresse fournie par Atlas ;
-- choisir une valeur pour `SEED_PASSWORD` (au moins 10 caractères, avec des lettres et des chiffres) :
-  c'est le mot de passe des comptes de démonstration.
+- choisir une valeur pour `SEED_PASSWORD` (au moins 8 caractères) : c'est le mot de passe des
+  comptes de démonstration. `ADMIN_PASSWORD` (facultatif) donne un mot de passe différent au
+  compte `admin@restostock.test`.
 
 **4. Créer les comptes de démonstration** :
 

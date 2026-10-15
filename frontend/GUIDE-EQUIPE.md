@@ -69,7 +69,7 @@ cp .env.example .env
 ```
 
 Ouvrez `backend/.env` et mettez une valeur à `SEED_PASSWORD`. C'est le mot de passe de **tous**
-les comptes de démonstration : au moins 10 caractères, avec des lettres et des chiffres,
+les comptes de démonstration : au moins 8 caractères,
 par exemple `Demo2026resto`. Chacun choisit le sien : il ne sert que sur votre ordinateur.
 
 ```bash
@@ -190,7 +190,7 @@ Elles sont détaillées dans INTEGRATION.md.
 |---|---|
 | Erreur `ECONNREFUSED 127.0.0.1:27017` (ou « MongooseServerSelectionError ») au lancement de l'API | MongoDB n'est pas démarré. Mac : `brew services start mongodb-community@7.0` ; Windows : démarrer le service « MongoDB » |
 | « Variable d'environnement manquante » | Le fichier `backend/.env` n'existe pas : `cp .env.example .env` |
-| « SEED_PASSWORD absent ou trop faible » | Mettez une valeur valide dans `backend/.env` (10 caractères, lettres et chiffres) |
+| « SEED_PASSWORD absent ou trop faible » | Mettez une valeur valide dans `backend/.env` (8 caractères minimum) |
 | Le mot de passe de démo ne marche plus après avoir changé `SEED_PASSWORD` | Le seed ne modifie pas les comptes existants. Videz la base avec `mongosh restostock --eval "db.dropDatabase()"`, puis relancez `npm run db:seed` |
 | « Trop de tentatives » ou erreur 429 à la connexion | Protection anti-attaque : attendez 1 minute (ou 15 minutes après 5 mauvais mots de passe) |
 | Page « Impossible d'afficher cette page » | L'API (terminal 1) est arrêtée ou a planté : regardez ce terminal |

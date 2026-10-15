@@ -177,7 +177,7 @@ export function SupplierRegistrationForm() {
           <Field id="owner-phone" label="Téléphone personnel" error={err("owner.phone")} hint="Facultatif">
             <input {...fieldA11y("owner-phone", err("owner.phone"), "hint")} type="tel" inputMode="tel" className={inputClass} value={v.ownerPhone} onChange={set("ownerPhone")} maxLength={20} />
           </Field>
-          <Field id="owner-password" label="Mot de passe" error={err("owner.password")} hint="10 caractères minimum, avec au moins une lettre et un chiffre." required>
+          <Field id="owner-password" label="Mot de passe" error={err("owner.password")} hint="8 caractères minimum." required>
             <input {...fieldA11y("owner-password", err("owner.password"), "hint")} type="password" className={inputClass} value={v.password} onChange={set("password")} maxLength={72} autoComplete="new-password" />
           </Field>
           <Field id="confirm" label="Confirmer le mot de passe" error={err("confirm")} required>

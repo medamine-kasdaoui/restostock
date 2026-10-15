@@ -9,7 +9,7 @@ export function generateTemporaryPassword(length = 14): string {
   const bytes = new Uint32Array(length);
   crypto.getRandomValues(bytes);
   const chars = Array.from(bytes, (b) => all[b % all.length]);
-  // Garantit au moins une lettre et un chiffre (regle du serveur).
+  // Melange garanti de lettres et de chiffres : plus solide, meme si le serveur n'exige que 8 caracteres.
   chars[0] = letters[bytes[0] % letters.length];
   chars[1] = digits[bytes[1] % digits.length];
   return chars.join("");
