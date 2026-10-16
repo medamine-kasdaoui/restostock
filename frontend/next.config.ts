@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-// Adresse du backend NestJS, lue cote serveur uniquement (jamais envoyee au navigateur).
+// Adresse du backend (API Next.js, port 4000), lue cote serveur uniquement (jamais envoyee au navigateur).
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:4000";
 
 const nextConfig: NextConfig = {
@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
   },
   poweredByHeader: false,
 
-  // Le navigateur appelle /api/... sur Next.js, qui relaie vers NestJS.
+  // Le navigateur appelle /api/... sur Next.js, qui relaie vers le backend Next.js.
   // Avantage : meme origine, donc cookie de session httpOnly sans CORS.
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${BACKEND_URL}/api/:path*` }];

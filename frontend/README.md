@@ -21,17 +21,32 @@ navigateur / téléphone (PWA)
 frontend/  Next.js 16 (App Router, React 19, TypeScript, Tailwind CSS 4)
         │  /api/* est relayé (rewrites) vers ↓
         ▼
-backend/   NestJS 12 (TypeScript) : sécurité, règles métier, validation
+backend/   Next.js 16 (route handlers src/app/api, port 4000) : sécurité, règles métier, validation Zod
         │  Mongoose
         ▼
 MongoDB (port 27017) : base « restostock »
 ```
 
-**Pourquoi un serveur NestJS séparé ?** C'est le choix du cahier des charges (chapitre 13)
-et de l'équipe : un backend unique et modulaire, où chaque membre ajoute son module.
-Next.js s'occupe de l'interface et relaie les appels `/api` vers NestJS. Le navigateur ne
-parle donc qu'à une seule adresse : le cookie de session fonctionne sans configuration CORS,
-et le Service Worker peut facilement exclure `/api` du cache.
+**Deux applications Next.js.** Le **frontend** (Next.js + React) affiche l'interface. Le
+**backend** est une seconde application Next.js qui ne contient que l'**API** : chaque adresse
+est un fichier `route.ts` (« route handler », chapitre 2 du cours), par exemple
+`src/app/api/users/route.ts` pour `/api/users`. C'est le choix de l'équipe : un backend unique
+et modulaire, où chaque membre ajoute ses routes et ses collections MongoDB.
+
+Le frontend relaie les appels `/api` vers le backend, si bien que le navigateur ne parle qu'à
+une seule adresse :
+- le cookie de session fonctionne sans configuration CORS ;
+- le Service Worker peut facilement exclure `/api` du cache.
+
+Chaque route est déclarée avec `defineRoute(...)` (`backend/src/lib/route.ts`). Cette fonction
+vérifie, côté serveur et dans cet ordre :
+1. la limite de débit ;
+2. l'origine de la requête (CSRF) ;
+3. la session ;
+4. le mot de passe provisoire et l'organisation active ;
+5. les permissions.
+
+Les données reçues sont validées avec **Zod**.
 
 **Qui crée quels comptes ?**
 
@@ -126,7 +141,7 @@ Ouvrir deux terminaux.
 
 ```bash
 cd backend
-npm run start:dev
+npm run dev
 ```
 
 **Terminal 2 — interface** (http://localhost:3000) :
@@ -193,7 +208,7 @@ Protections supplémentaires :
 - **Mot de passe provisoire** : un compte créé par quelqu'un d'autre doit changer son mot de
   passe à la première connexion. Le **serveur** bloque toutes les autres routes en attendant.
 - **Protection CSRF** (requête déclenchée à votre insu depuis un autre site) : cookie
-  `SameSite=Lax`, et refus des modifications envoyées depuis une autre origine (`OriginGuard`).
+  `SameSite=Lax`, et refus des modifications envoyées depuis une autre origine (vérifié par `defineRoute`).
 
 ### Rôles et permissions
 
@@ -201,10 +216,10 @@ Un *rôle* donne une liste de *permissions* (fichier `backend/src/common/permiss
 Chaque route protégée déclare la permission qu'elle exige :
 
 ```ts
-@RequirePermission(Permission.USERS_MANAGE)
+export const POST = defineRoute({ permissions: [Permission.USERS_MANAGE] }, ...)
 ```
 
-Le `PermissionGuard` refuse la requête (403) si la permission manque. **Masquer un bouton ne
+`defineRoute` refuse la requête (403) si la permission manque. **Masquer un bouton ne
 suffit pas** : l'interface masque bien les boutons, mais c'est toujours le serveur qui décide.
 
 | Action | Admin technique | Patron | Chef | Caissier | Livreur | Fournisseur |
@@ -304,7 +319,9 @@ masqueraient vos modifications. On peut le forcer avec `NEXT_PUBLIC_ENABLE_SW=tr
 - Le modèle Next 16.4 active `cacheComponents` ; nous l'avons **désactivé**. Il impose des
   `<Suspense>` autour de chaque lecture de session, notion hors du cours, et des pages
   d'administration ne doivent de toute façon pas être mises en cache.
-- NestJS 12 utilise **Vitest** (et plus Jest) pour les tests.
+- Le backend utilise des **route handlers** (`route.ts`) : `params` y est aussi une Promise.
+- `next start` force `NODE_ENV=production`. Nous utilisons donc une variable `APP_ENV`
+  (`development` ou `production`) pour savoir si l'application est réellement en production.
 
 ## 6. Base de données (MongoDB)
 
@@ -345,7 +362,7 @@ Choix techniques :
 
 ```bash
 cd backend
-npm test           # 29 tests unitaires : permissions, guards, validation, secrets, états des commandes, code de retrait
+npm test           # 54 tests unitaires : permissions, validation, secrets, commandes, et contrôle que les 32 routes passent par defineRoute
 npm run test:e2e   # 46 tests de bout en bout (module 1 + commandes) sur la base MongoDB restostock_test (MongoDB doit tourner)
 npm run lint
 ```
@@ -359,7 +376,7 @@ npm run build
 
 ### Ce qui a été testé
 
-- **Tests automatiques** (75, tous réussis) :
+- **Tests automatiques** (100, tous réussis) :
   - connexion, cookie `httpOnly` et `SameSite`, déconnexion qui invalide la session ;
   - le jeton n'est jamais stocké en clair ;
   - même message d'erreur pour un e-mail inconnu ;

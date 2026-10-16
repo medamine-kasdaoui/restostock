@@ -89,11 +89,11 @@ cp .env.example .env.local
 
 Ouvrez deux terminaux.
 
-**Terminal 1, l'API** (doit afficher « API RestoStock prête sur http://localhost:4000/api ») :
+**Terminal 1, l'API** (backend Next.js, vérifiez http://localhost:4000/api/health) :
 
 ```bash
 cd backend
-npm run start:dev
+npm run dev
 ```
 
 **Terminal 2, l'interface :**
@@ -151,7 +151,7 @@ ne voit **jamais** les données du restaurant B.
    ⚠️ Ne réimportez jamais le projet dans un nouveau dépôt ou une branche « vide » (par
    exemple en copiant les dossiers à la main). Git ne pourrait plus fusionner votre travail,
    et une ancienne copie effacerait les nouveautés des autres. **Ne changez pas non plus la
-   technologie du backend (NestJS) sans accord de toute l'équipe.**
+   technologie du backend (Next.js + MongoDB) sans accord de toute l'équipe.**
 
    Noms de branche : `module-stock`, `module-production`, `module-commandes`,
    `module-marketplace`, `module-finance`.
@@ -185,13 +185,13 @@ ne voit **jamais** les données du restaurant B.
 Elles sont détaillées dans INTEGRATION.md.
 
 1. **Filtrez toujours par organisation** : `find({ organizationId: ctx.organizationId, ... })`.
-   L'organisation vient de la session (`@CurrentAuth()`), **jamais** d'un champ envoyé par le
+   L'organisation vient de la session (`auth` reçu par `defineRoute`), **jamais** d'un champ envoyé par le
    navigateur.
-2. **Protégez chaque route** avec `@RequirePermission(Permission.XXX)`. Masquer un bouton ne
+2. **Protégez chaque route** avec `defineRoute({ permissions: [Permission.XXX] }, ...)`. Masquer un bouton ne
    suffit pas.
 3. **Enregistrez les actions importantes** dans l'historique avec `AuditService.record(...)` :
    changement de prix, correction de stock, annulation, paiement…
-4. **Validez les données reçues** avec un DTO `class-validator`. Les champs inconnus sont
+4. **Validez les données reçues** avec un schéma Zod (`z.strictObject`). Les champs inconnus sont
    refusés automatiquement.
 
 ## 8. Problèmes fréquents

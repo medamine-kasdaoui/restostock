@@ -1,6 +1,6 @@
 /**
  * Appels a l'API depuis les COMPOSANTS CLIENT (formulaires, boutons).
- * Les URL /api/... sont relayees vers NestJS par next.config.ts (rewrites).
+ * Les URL /api/... sont relayees vers le backend Next.js par next.config.ts (rewrites).
  */
 
 export class ApiError extends Error {
