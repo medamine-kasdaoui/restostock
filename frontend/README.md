@@ -249,7 +249,9 @@ de passe n'apparaît dans la collection.
 | `/admin/historique` | patron, admin technique | journal filtrable par action, texte et dates |
 | `/admin/parametres` | patron | identité, fuseau, devise et arrondi, horaires, modes de service, frais de livraison, délai d'expiration des commandes |
 | `/accueil` | tous | **page d'accueil** après connexion : tuiles des modules et de l'administration accessibles au rôle |
-| `/stock`, `/production`, `/commandes`, `/marketplace`, `/finance` | selon permissions | pages des modules 2 à 6, prêtes à être développées par chaque membre |
+| `/commandes` | patron, caissier, chef, livreur | **module 4 (Rayhana)** : file des commandes par métier (à valider, cuisine, prêtes, livraison), encaissement, incidents, retrait avec code |
+| `/m/<slug>` (ex. `/m/le-jasmin`) et `/suivi/<jeton>` | public | menu client et commande sans compte, puis suivi de la commande et code de retrait |
+| `/stock`, `/production`, `/marketplace`, `/finance` | selon permissions | pages des modules 2, 3, 5 et 6, prêtes à être développées |
 | `/compte` | tous | profil, changement de mot de passe |
 
 Notions du cours utilisées :
@@ -343,8 +345,8 @@ Choix techniques :
 
 ```bash
 cd backend
-npm test           # 23 tests unitaires : permissions, guards, validation, masquage des secrets
-npm run test:e2e   # 33 tests de bout en bout sur la base MongoDB restostock_test (MongoDB doit tourner)
+npm test           # 29 tests unitaires : permissions, guards, validation, secrets, états des commandes, code de retrait
+npm run test:e2e   # 46 tests de bout en bout (module 1 + commandes) sur la base MongoDB restostock_test (MongoDB doit tourner)
 npm run lint
 ```
 
@@ -357,7 +359,7 @@ npm run build
 
 ### Ce qui a été testé
 
-- **Tests automatiques** (56, tous réussis) :
+- **Tests automatiques** (75, tous réussis) :
   - connexion, cookie `httpOnly` et `SameSite`, déconnexion qui invalide la session ;
   - le jeton n'est jamais stocké en clair ;
   - même message d'erreur pour un e-mail inconnu ;
@@ -373,6 +375,7 @@ npm run build
   - persistance en base (empreinte bcrypt, e-mail normalisé) ;
   - historique sans aucun mot de passe ;
   - création d'un restaurant et activation d'un fournisseur ;
+  - module Commandes : prix recalculés par le serveur, pas de doublon en cas de double clic, code de retrait à usage unique, permission par action, deux actions simultanées sans écrasement, isolation entre restaurants, encaissement et correction motivée ;
   - inscription d'un fournisseur : compte en attente, connexion refusée avant validation, impossible de s'activer soi-même ou de choisir son rôle, e-mail déjà utilisé refusé sans laisser d'organisation orpheline ;
   - « dernier patron » protégé ;
   - suspension d'un restaurant qui déconnecte toute son équipe ;

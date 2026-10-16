@@ -14,7 +14,7 @@ d'ajouter votre contenu.
 |---|---|---|---|---|
 | 2 | Inventaire et ingrédients | `src/app/(app)/stock/page.tsx` | `src/stock/` | `stock.read` |
 | 3 | Production et recettes | `src/app/(app)/production/page.tsx` | `src/production/` | `menu.manage`, `menu.suspend` |
-| 4 | Commandes et expérience client | `src/app/(app)/commandes/page.tsx` | `src/orders/` | `orders.take`, `orders.kitchen`, `delivery.handle` |
+| 4 | Commandes et expérience client (**intégré**, voir 0 bis) | `src/app/(app)/commandes/page.tsx` | `src/orders/` | `orders.take`, `orders.kitchen`, `delivery.handle` |
 | 5 | Marketplace et achats | `src/app/(app)/marketplace/page.tsx` | `src/marketplace/` | `purchase.*`, `supplier.catalog.manage` |
 | 6 | Finance, reporting et IA décisionnelle | `src/app/(app)/finance/page.tsx` | `src/finance/` | `analytics.view`, `payments.record`, `supplier.payments.manage` |
 
@@ -31,6 +31,39 @@ d'ajouter votre contenu.
 > par le client. Filtrez *chaque* requête avec `auth.organizationId`.
 
 ---
+
+## 0 bis. Exemple complet : le module Commandes (membre 4)
+
+Le module 4 est intégré et sert de **modèle** aux autres modules :
+
+| Élément | Fichier |
+|---|---|
+| Collections (`orders`, `order_counters`) | `backend/src/orders/order.schema.ts` |
+| États de commande et permission requise par action | `backend/src/orders/order-state.ts` |
+| Validation des données reçues | `backend/src/orders/dto/` |
+| Logique métier, filtrée par `organizationId` | `backend/src/orders/orders.service.ts` |
+| Routes publiques (client sans compte) et routes du personnel | `backend/src/orders/*.controller.ts` |
+| Tests | `backend/src/orders/orders.spec.ts`, `backend/test/orders.e2e-spec.ts` |
+| Écrans | `frontend/src/components/orders/`, pages `/commandes`, `/m/[slug]`, `/suivi/[token]` |
+
+| Méthode et chemin | Accès | Action |
+|---|---|---|
+| `GET /api/public/menus/:slug` | public, limité en débit | menu du restaurant (simulé en attendant les modules 2 et 3) |
+| `POST /api/public/menus/:slug/orders` | public, limité en débit | commande sans compte : prix recalculés par le serveur, clé d'idempotence, numéro du jour |
+| `GET /api/public/orders/:trackingToken` | public, limité en débit | suivi privé (sans téléphone ni paiements) |
+| `GET /api/orders` | caisse, cuisine, livraison ou encaissement | file filtrée par organisation et par métier |
+| `GET /api/orders/:id` | idem | détail |
+| `POST /api/orders/:id/transitions` | permission propre à chaque action | accepter, refuser, préparer, prête, annuler, remettre (code de retrait), livrer |
+| `POST /api/orders/:id/payments` | `payments.record` | encaissement en espèces ou correction motivée |
+| `POST /api/orders/:id/incidents` et `/incidents/:id/resolve` | caisse, cuisine ou livraison | incident et résolution |
+
+Choix techniques du module :
+- Chaque commande a un champ `version`. Une modification n'est écrite que si la version n'a
+  pas changé : deux personnes qui agissent en même temps ne s'écrasent pas, la seconde
+  reçoit un 409.
+- Le code de retrait est signé (`PICKUP_QR_SECRET`). Seule son empreinte est stockée, et elle
+  est effacée à la remise : le code est à usage unique.
+- Chaque restaurant a un `slug` (ex. `le-jasmin`) pour son adresse publique `/m/le-jasmin`.
 
 ## 1. Données disponibles sur l'utilisateur connecté
 

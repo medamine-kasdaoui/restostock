@@ -17,7 +17,7 @@ Ordre de lecture conseillé :
 | 1 | Authentification et administration (**terminé**) | `/connexion`, `/accueil`, `/admin/…` | `auth/`, `users/`, `organizations/`, `audit/`, `settings/`, `dashboard/` |
 | 2 | Inventaire et gestion des ingrédients | `src/app/(app)/stock/page.tsx` | `src/stock/` (à créer) |
 | 3 | Production et recettes | `src/app/(app)/production/page.tsx` | `src/production/` (à créer) |
-| 4 | Commandes et expérience client | `src/app/(app)/commandes/page.tsx` | `src/orders/` (à créer) |
+| 4 | Commandes et expérience client (**intégré**) | `src/app/(app)/commandes/page.tsx`, `src/app/m/[slug]`, `src/app/suivi/[token]`, `src/components/orders/` | `src/orders/` |
 | 5 | Marketplace et achats | `src/app/(app)/marketplace/page.tsx` | `src/marketplace/` (à créer) |
 | 6 | Finance, reporting et IA décisionnelle | `src/app/(app)/finance/page.tsx` | `src/finance/` (à créer) |
 
@@ -139,11 +139,19 @@ ne voit **jamais** les données du restaurant B.
 
 ## 6. Règles de travail en équipe (Git)
 
-1. **Ne travaillez jamais directement sur `main`.** Créez votre branche :
+1. **Ne travaillez jamais directement sur `main`.** Créez votre branche **à partir de la
+   dernière version de `main`** :
 
    ```bash
+   git checkout main
+   git pull
    git checkout -b module-stock
    ```
+
+   ⚠️ Ne réimportez jamais le projet dans un nouveau dépôt ou une branche « vide » (par
+   exemple en copiant les dossiers à la main). Git ne pourrait plus fusionner votre travail,
+   et une ancienne copie effacerait les nouveautés des autres. **Ne changez pas non plus la
+   technologie du backend (NestJS) sans accord de toute l'équipe.**
 
    Noms de branche : `module-stock`, `module-production`, `module-commandes`,
    `module-marketplace`, `module-finance`.
