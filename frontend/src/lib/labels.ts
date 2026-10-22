@@ -49,6 +49,22 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   ORGANIZATION_SUSPENDED: "Organisation suspendue",
   ORGANIZATION_OWNER_ADDED: "Responsable ajouté",
   SETTINGS_UPDATED: "Paramètres modifiés",
+  // Module 2 — Inventaire (backend/src/audit/audit-actions.ts).
+  STOCK_CATEGORY_CREATED: "Catégorie créée",
+  STOCK_CATEGORY_UPDATED: "Catégorie modifiée",
+  STOCK_INGREDIENT_CREATED: "Ingrédient créé",
+  STOCK_INGREDIENT_UPDATED: "Ingrédient modifié",
+  STOCK_LOT_CREATED: "Lot enregistré",
+  STOCK_MOVEMENT_RECORDED: "Mouvement de stock",
+  STOCK_CORRECTED: "Correction de stock",
+  INVENTORY_STARTED: "Inventaire démarré",
+  INVENTORY_VALIDATED: "Inventaire validé",
+  INVENTORY_CANCELLED: "Inventaire annulé",
+  STOCK_ALERT_RESOLVED: "Alerte résolue",
+  AI_SCAN_RECORDED: "Document scanné",
+  AI_SCAN_CONFIRMED: "Scan confirmé",
+  AI_SCAN_REJECTED: "Scan rejeté",
+  AI_SCAN_OCR_RETRIED: "OCR relancé",
 };
 
 export const DAY_LABELS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];

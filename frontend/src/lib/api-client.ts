@@ -44,7 +44,29 @@ export async function api<T = unknown>(
   } catch {
     throw new ApiError(0, "NETWORK", "Impossible de joindre le serveur. Vérifiez votre connexion internet.");
   }
+  return toResult<T>(res, path);
+}
 
+/** Meme contrat que api(), mais pour un televersement multipart (fichier + meta). */
+export async function apiUpload<T = unknown>(path: string, formData: FormData): Promise<T> {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    throw new ApiError(0, "OFFLINE", OFFLINE_MESSAGE);
+  }
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method: "POST",
+      body: formData, // le navigateur pose lui-meme l'en-tete multipart avec la bonne limite.
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError(0, "NETWORK", "Impossible de joindre le serveur. Vérifiez votre connexion internet.");
+  }
+  return toResult<T>(res, path);
+}
+
+async function toResult<T>(res: Response, path: string): Promise<T> {
   if (res.status === 204) return undefined as T;
   const data = (await res.json().catch(() => null)) as
     | (T & { code?: string; message?: string; fields?: Record<string, string> })

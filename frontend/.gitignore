@@ -37,6 +37,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# documents televerses (factures, bons de livraison) — jamais dans git
+/uploads
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

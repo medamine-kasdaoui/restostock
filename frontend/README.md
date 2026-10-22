@@ -19,10 +19,13 @@ frontend/  Next.js 16 (App Router, React 19, TypeScript, Tailwind CSS 4)
         │  /api/* est relayé (rewrites) vers ↓
         ▼
 backend/   NestJS 12 (TypeScript) : sécurité, règles métier, validation
-        │  TypeORM
+        │  Mongoose
         ▼
-MySQL (XAMPP, port 3307) : base « restostock »
+MongoDB local (replica set « rs0 », port 27017) : base « restostock »
 ```
+
+Le **replica set est obligatoire** : les opérations critiques (lot + mouvement d'un même
+flux) sont écrites dans une **transaction MongoDB** qui n'existe que sur un replica set.
 
 **Pourquoi un serveur NestJS séparé ?** C'est le choix du cahier des charges (chapitre 13)
 et de l'équipe : un backend unique et modulaire, où chaque membre ajoute son module.
@@ -39,7 +42,8 @@ restaurants. La liste des organisations est paginée et propose recherche et fil
 ## 2. Prérequis
 
 - Node.js 20.9 ou plus récent (`node -v`)
-- XAMPP avec MySQL. Sur ce poste, MySQL écoute sur le port **3307**.
+- MongoDB 7 ou plus récent avec **replica set** (transactions obligatoires).
+  Sur ce poste (Homebrew) : `brew install mongodb-community` (déjà installé).
 
 ## 3. Installation (première fois)
 
@@ -55,14 +59,24 @@ git clone https://github.com/youssef1888/restostock-frontend.git frontend
 
 Ce README et [INTEGRATION.md](INTEGRATION.md) sont identiques dans les deux dépôts.
 
-**1. Démarrer MySQL** : ouvrir le panneau XAMPP et cliquer sur *Start* à côté de MySQL.
-À refaire à chaque session de travail.
-
-**2. Créer la base** (ou via phpMyAdmin → Nouvelle base `restostock`, interclassement `utf8mb4_unicode_ci`) :
+**1. Démarrer MongoDB avec le replica set** : sur ce poste, `mongod` est géré par launchd
+(Homebrew). Le replica set `rs0` est déjà déclaré dans `/opt/homebrew/etc/mongod.conf` :
 
 ```bash
-/Applications/XAMPP/xamppfiles/bin/mysql -h127.0.0.1 -P3307 -uroot -e "CREATE DATABASE restostock CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE restostock_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+brew services start mongodb-community   # ou : launchctl kickstart -k gui/$(id -u)/homebrew.mxcl.mongodb-community
 ```
+
+À refaire à chaque session de travail si le service n'est pas en démarrage automatique.
+Si le replica set n'est pas encore initié (une seule fois sur une machine neuve) :
+
+```bash
+mongosh --eval 'rs.initiate({_id:"rs0", members:[{_id:0, host:"127.0.0.1:27017"}]})'
+```
+
+Vérification rapide : `mongosh --eval 'db.hello().isWritablePrimary'` doit répondre `true`.
+
+**2. Créer la base** : rien à faire — MongoDB crée la base `restostock` au premier
+écrit (le seed, ou le premier lancement du serveur).
 
 **3. Configurer et installer le backend** :
 
@@ -74,19 +88,21 @@ npm install
 
 Ouvrir `backend/.env` et :
 
-- vérifier `DB_PORT` (3307 avec ce XAMPP, 3306 par défaut ailleurs) et `DB_PASSWORD` ;
+- vérifier `MONGODB_URI` (par défaut `mongodb://127.0.0.1:27017/restostock?replicaSet=rs0`) ;
 - choisir une valeur pour `SEED_PASSWORD` (au moins 10 caractères, avec des lettres et des chiffres) :
   c'est le mot de passe des comptes de démonstration.
 
-**4. Créer les tables et les comptes de démonstration** :
+**4. Créer les comptes et les données de démonstration** :
 
 ```bash
 npm run db:seed
 ```
 
-Les tables sont créées par la **migration** `src/database/migrations/…-InitialSchema.ts`,
-exécutée automatiquement à la connexion. Le seed ajoute ensuite les comptes de démonstration.
-Il peut être relancé sans créer de doublons.
+Les **schémas Mongoose** déclarent les collections et les index uniques (e-mail, nom
+d'ingrédient par restaurant, idempotence…) : ils s'appliquent automatiquement au
+démarrage du serveur — aucune migration à exécuter. Le seed crée ensuite un jeu de
+démonstration complet (organisations, comptes, et données de stock cohérentes :
+lots, mouvements, alertes, inventaire validé). Il peut être relancé sans créer de doublons.
 
 **5. Configurer et installer le frontend** :
 
@@ -274,31 +290,40 @@ masqueraient vos modifications. On peut le forcer avec `NEXT_PUBLIC_ENABLE_SW=tr
 
 ## 6. Base de données
 
-| Table | Contenu |
+Les données vivent dans **MongoDB** (base `restostock`), via **Mongoose** : chaque
+classe de `src/**/*.schema.ts` décrit une collection, ses champs, ses défauts et
+ses **index uniques** (ex. e-mail unique, un nom d'ingrédient par restaurant, une
+seule saisie d'inventaire en cours par restaurant — index partiel).
+
+| Collection | Contenu |
 |---|---|
 | `organizations` | restaurants et fournisseurs : type, nom, statut (`PENDING`, `ACTIVE`, `SUSPENDED`) et motif, coordonnées |
 | `users` | identité, e-mail unique, empreinte du mot de passe, `isPlatformAdmin`, `mustChangePassword`, dernière connexion |
 | `memberships` | « affectation » : une personne, une organisation, un rôle, des délégations, un statut. Une personne peut en avoir plusieurs |
 | `sessions` | empreinte du jeton, affectation active, expiration, révocation, appareil, IP |
 | `login_attempts` | tentatives réussies ou échouées (limitation et tableau de bord) |
-| `audit_logs` | historique (sans clé étrangère : une ligne survit à la suppression de sa cible) |
-| `restaurant_settings` | paramètres, une ligne par restaurant |
+| `audit_logs` | historique (sans référence forcée : une ligne survit à la suppression de sa cible) |
+| `restaurant_settings` | paramètres, un document par restaurant (`_id` = identifiant de l'organisation) |
+| `stock_categories`, `ingredients`, `stock_lots`, `stock_movements`, `stock_alerts`, `inventories`, `inventory_lines`, `ai_scans` | module 2 (inventaire) — voir INTEGRATION.md §4 |
 
-Relations :
+Relations (par clés, sans contrainte — le service vérifie l'appartenance à l'organisation) :
 
 - `organizations 1─N memberships N─1 users`
 - `users 1─N sessions N─1 memberships`
 - `organizations 1─1 restaurant_settings`
 
-Les montants utilisent le type `DECIMAL` (jamais de nombre à virgule flottante). Les dates sont
-stockées en UTC et affichées dans le fuseau du restaurant.
+Les identifiants sont des **UUID (chaînes)** : le contrat d'API (`/api/…/:id`) est
+identique à celui du cahier des charges. Les **quantités et montants décimaux sont
+stockés et retournés en chaînes** (RG-03, ex. `"12.500"`) — jamais en nombre flottant :
+les calculs d'agrégation MongoDB passent par `$toDecimal`/`$toDouble` puis repassent en
+chaîne. Les dates sont stockées en UTC et affichées dans le fuseau du restaurant.
 
 ## 7. Tests et vérifications
 
 ```bash
 cd backend
-npm test           # 23 tests unitaires : permissions, guards, validation, masquage des secrets
-npm run test:e2e   # 29 tests de bout en bout sur la base restostock_test (MySQL doit être démarré)
+npm test           # 47 tests unitaires : permissions, guards, validation, calcul de stock…
+npm run test:e2e   # 29 tests de bout en bout sur une base MongoDB isolée (mongodb-memory-server : rien d'installé)
 npm run lint
 ```
 

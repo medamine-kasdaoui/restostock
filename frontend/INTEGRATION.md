@@ -159,24 +159,53 @@ trouve dans `frontend/src/lib/permissions.ts`.
 4. Lancez `npm test` : les tests de `permissions.spec.ts` vérifient qu'aucune délégation ne
    donne de droit d'administration.
 
-## 3. Ajouter vos tables
+## 3. Ajouter vos collections
 
-1. Créez l'entité. Elle doit porter une colonne `organizationId` (`varchar(36)`), avec un index.
-2. Ajoutez-la dans `backend/src/database/entities.ts`. Une entité absente de cette liste est
-   ignorée **en silence**.
-3. Générez la migration, puis ajoutez le fichier créé dans
-   `backend/src/database/migrations/index.ts` :
+1. Créez le schéma `backend/src/<module>/<nom>.schema.ts` :
 
-   ```bash
-   cd backend
-   npm run migration:generate -- AddStockTables
+   ```ts
+   import { randomUUID } from 'node:crypto';
+   import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+
+   @Schema({ timestamps: true, collection: 'mes_donnees', toJSON: { virtuals: true }, toObject: { virtuals: true } })
+   export class MaDonnee {
+     @Prop({ type: String, default: () => randomUUID() })
+     _id: string;
+
+     // OBLIGATOIRE : toute donnée métier est rattachée à une organisation (voir §2).
+     @Prop({ type: String, required: true, maxlength: 36, index: true })
+     organizationId: string;
+     // … vos champs …
+   }
+   export const MaDonneeSchema = SchemaFactory.createForClass(MaDonnee);
    ```
 
-4. Redémarrez l'API : les migrations s'appliquent automatiquement.
+2. Enregistrez le modèle dans le **DatabaseModule global**
+   (`backend/src/database/database.module.ts`, tableau des modèles) : il devient
+   injectable partout via `@InjectModel(MaDonnee.name)`, sans `MongooseModule.forFeature`.
+   Une fois déclaré ici, pensez à l'exporter dans la liste des modèles si besoin.
 
-Pour les colonnes `null` possibles, indiquez toujours le `type` explicitement :
-`@Column({ type: 'varchar', length: 36, nullable: true })`. Utilisez `decimal` pour les
-quantités et les montants (RG-03).
+3. Déclarez les **index uniques** sur le schéma (les index s'appliquent automatiquement
+   au démarrage — aucune migration) :
+
+   ```ts
+   MaDonneeSchema.index({ organizationId: 1, nom: 1 }, { unique: true, name: 'uq_me_donnee_org_nom' });
+   ```
+
+4. Conventions de type :
+   - identifiants : **UUID en chaîne** (`_id` par `randomUUID()`) — contrat d'API `:id` inchangé ;
+   - quantités et montants : **chaînes décimales** (RG-03, ex. `"12.500"`) ; pour agréger,
+     `$toDecimal`/`$toDouble` puis `$toString` — jamais d'arithmétique flottante stockée ;
+   - dates : `Date` (UTC).
+
+5. Écrans/écritures transactionnelles (lot + mouvement, inventaire…) : passez par
+   `TransactionService.run(session => …)` et ajoutez **`.session(session)`** à TOUTES
+   les requêtes internes, sinon elles sortent de la transaction.
+
+**Documents hydratés : ne jamais les étaler** (`{ ...doc }` expose `$__`/`_doc`).
+Utilisez `plain(doc)` (`src/common/mongoose.ts`) ou `doc.toObject()` — le virtual `id`
+y est inclus grâce à `toObject: { virtuals: true }` déclaré sur tous les schémas.
+Pour les `.lean()`, mappez `id` explicitement : `rows.map(r => ({ ...r, id: r._id }))`.
 
 ## 4. Paramètres du restaurant
 
@@ -249,7 +278,56 @@ protection reste le backend.
 de données consultables hors ligne (le menu public, par exemple), discutons-en avant : il faut
 choisir une stratégie par type de données et ne jamais cacher de données privées.
 
-## 7. Points à décider ensemble
+## 7. Service OCR interne (étape 7)
+
+`ocr-service/` est un microservice **Python/FastAPI** séparé qui reconnaît les
+photos de factures et bons de livraison. Il renvoie un **brouillon** ; il ne
+touche jamais à la base et n'a aucun droit d'écrire du stock.
+
+### Déclenchement
+
+- `ScansService.create()` appelle l'OCR **en tâche de fond** après la création
+  du scan : la réponse HTTP n'attend pas la reconnaissance.
+- L'écriture du brouillon est **conditionnelle au statut `PENDING`** (`WHERE
+  status = 'PENDING'`) : un scan confirmé ou rejeté entre-temps n'est jamais
+  modifié.
+- En cas d'échec : statut `FAILED` + `errorMessage`, et l'opérateur saisit à la
+  main (les endpoints `draft`, `confirm` et `reject` acceptent `FAILED`).
+- Bouton « Relancer l'OCR » → `POST /stock/scans/:id/ocr` (permission
+  `stock.adjust`, audit `AI_SCAN_OCR_RETRIED`).
+
+### Variables d'environnement
+
+| Variable | Côté | Rôle |
+|---|---|---|
+| `OCR_SERVICE_URL` | backend | URL du service (défaut `http://127.0.0.1:8001`). **Vide = OCR coupé**, saisie manuelle assumée. |
+| `OCR_SERVICE_KEY` | backend | Envoyée dans l'en-tête `X-OCR-Key` si définie. |
+| `OCR_TIMEOUT_MS` | backend | Délai max d'appel (défaut 30 000 ms). |
+| `UPLOAD_DIR` | backend **et** frontend | Dossier des scans partagé : le relai Next.js écrit, le backend lit. **Les deux doivent pointer sur le même chemin en production.** |
+| `OCR_API_KEY` | ocr-service | Si définie, exige la même valeur dans `X-OCR-Key`. |
+
+### Sécurité
+
+- Le service écoute sur `127.0.0.1` et n'a **pas** d'authentification métier :
+  ne jamais exposer son port publiquement.
+- Le backend re-valide le chemin du fichier côté serveur (`/fichiers/scans/
+  <orgId>/<uuid>.<ext>`) avant de le lire : le client n'est jamais cru.
+- La réponse du service est **re-validée** par `parseOcrResponse()`
+  (`src/stock/ocr-client.ts`) avant d'atteindre la base : unités hors famille
+  (`g/kg/ml/L/piece`) écartées, nombres non finis ou négatifs écartés, champs
+  tronqués aux tailles de colonnes.
+
+### Ce que l'OCR ne fera jamais (règles produit)
+
+- Convertir masse↔volume : si le brouillon porte « 2 L » et que l'ingrédient
+  est en kg, la conversion **refuse** (règle produit, pas un bug).
+- Créer un lot ou un mouvement : seule la confirmation humaine (`stock.manage`)
+  le fait, dans `ScansService.confirm()`.
+
+Pour démarrer et tester le service : `ocr-service/README.md`.
+Voir aussi `ocr-service/tests/` (parsing + test d'intégration Tesseract).
+
+## 8. Points à décider ensemble
 
 - Validez ensemble les noms des permissions et la matrice ci-dessus. Le cahier dit que le chef a
   les coûts et achats « selon délégation ».

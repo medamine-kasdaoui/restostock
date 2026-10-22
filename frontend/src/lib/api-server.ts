@@ -9,7 +9,9 @@ import type { MeResponse } from "./types";
  * "server-only" provoque une erreur de build si ce fichier est importe dans un
  * composant client : l'adresse interne du backend ne fuit jamais vers le navigateur.
  */
-const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:4000";
+// Backend-next (routes API Next.js) : le serveur relaye /api/* vers ce port.
+// Le backend NestJS d'origine (4000) a ete retire ; 4200 est la reference.
+const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:4200";
 
 export class ServerApiError extends Error {
   constructor(

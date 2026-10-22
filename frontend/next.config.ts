@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 // Adresse du backend NestJS, lue cote serveur uniquement (jamais envoyee au navigateur).
-const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:4000";
+const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:4200";
 
 const nextConfig: NextConfig = {
   // Desactive volontairement : avec Cache Components, chaque lecture de session
