@@ -1,7 +1,7 @@
 /**
  * Copie COTE INTERFACE du catalogue backend (backend/src/common/permissions.ts).
  * Elle sert uniquement a afficher ou masquer des elements : la vraie
- * verification est toujours faite par le serveur NestJS.
+ * verification est toujours faite par le backend (API Next.js).
  */
 export const Permission = {
   DASHBOARD_VIEW: "admin.dashboard.view",

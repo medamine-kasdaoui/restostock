@@ -6,15 +6,15 @@ sans rien réinventer.
 
 ## 0. Votre point de départ
 
-Chaque module a déjà sa page dans l'application. Elle est protégée, figure dans le menu et
-sur la page d'accueil, et affiche pour l'instant « En cours de développement ». Vous n'avez
-qu'à remplacer son contenu.
+Chaque module a déjà sa page dans l'application. Elle est protégée et figure dans le menu et
+sur la page d'accueil, mais elle est **vide** : seul le titre du module s'affiche. À vous
+d'ajouter votre contenu.
 
 | Membre | Module | Page à remplacer (frontend) | Dossier backend à créer | Accès (au moins une permission) |
 |---|---|---|---|---|
 | 2 | Inventaire et ingrédients | `src/app/(app)/stock/page.tsx` | `src/stock/` | `stock.read` |
 | 3 | Production et recettes | `src/app/(app)/production/page.tsx` | `src/production/` | `menu.manage`, `menu.suspend` |
-| 4 | Commandes et expérience client | `src/app/(app)/commandes/page.tsx` | `src/orders/` | `orders.take`, `orders.kitchen`, `delivery.handle` |
+| 4 | Commandes et expérience client (**intégré**, voir 0 bis) | `src/app/(app)/commandes/page.tsx` | `src/orders/` | `orders.take`, `orders.kitchen`, `delivery.handle` |
 | 5 | Marketplace et achats | `src/app/(app)/marketplace/page.tsx` | `src/marketplace/` | `purchase.*`, `supplier.catalog.manage` |
 | 6 | Finance, reporting et IA décisionnelle | `src/app/(app)/finance/page.tsx` | `src/finance/` | `analytics.view`, `payments.record`, `supplier.payments.manage` |
 
@@ -31,6 +31,39 @@ qu'à remplacer son contenu.
 > par le client. Filtrez *chaque* requête avec `auth.organizationId`.
 
 ---
+
+## 0 bis. Exemple complet : le module Commandes (membre 4)
+
+Le module 4 est intégré et sert de **modèle** aux autres modules :
+
+| Élément | Fichier |
+|---|---|
+| Collections (`orders`, `order_counters`) | `backend/src/orders/order.schema.ts` |
+| États de commande et permission requise par action | `backend/src/orders/order-state.ts` |
+| Validation des données reçues | `backend/src/orders/dto/` |
+| Logique métier, filtrée par `organizationId` | `backend/src/orders/orders.service.ts` |
+| Routes publiques (client sans compte) et routes du personnel | `backend/src/app/api/public/...` et `backend/src/app/api/orders/...` |
+| Tests | `backend/src/orders/orders.spec.ts`, `backend/test/orders.e2e-spec.ts` |
+| Écrans | `frontend/src/components/orders/`, pages `/commandes`, `/m/[slug]`, `/suivi/[token]` |
+
+| Méthode et chemin | Accès | Action |
+|---|---|---|
+| `GET /api/public/menus/:slug` | public, limité en débit | menu du restaurant (simulé en attendant les modules 2 et 3) |
+| `POST /api/public/menus/:slug/orders` | public, limité en débit | commande sans compte : prix recalculés par le serveur, clé d'idempotence, numéro du jour |
+| `GET /api/public/orders/:trackingToken` | public, limité en débit | suivi privé (sans téléphone ni paiements) |
+| `GET /api/orders` | caisse, cuisine, livraison ou encaissement | file filtrée par organisation et par métier |
+| `GET /api/orders/:id` | idem | détail |
+| `POST /api/orders/:id/transitions` | permission propre à chaque action | accepter, refuser, préparer, prête, annuler, remettre (code de retrait), livrer |
+| `POST /api/orders/:id/payments` | `payments.record` | encaissement en espèces ou correction motivée |
+| `POST /api/orders/:id/incidents` et `/incidents/:id/resolve` | caisse, cuisine ou livraison | incident et résolution |
+
+Choix techniques du module :
+- Chaque commande a un champ `version`. Une modification n'est écrite que si la version n'a
+  pas changé : deux personnes qui agissent en même temps ne s'écrasent pas, la seconde
+  reçoit un 409.
+- Le code de retrait est signé (`PICKUP_QR_SECRET`). Seule son empreinte est stockée, et elle
+  est effacée à la remise : le code est à usage unique.
+- Chaque restaurant a un `slug` (ex. `le-jasmin`) pour son adresse publique `/m/le-jasmin`.
 
 ## 1. Données disponibles sur l'utilisateur connecté
 
@@ -59,72 +92,88 @@ Défini dans `frontend/src/lib/types.ts` et renvoyé par `GET /api/auth/me`. Il 
 `user` (les mêmes champs, sans `sessionId`, plus `roleLabel`), `timezone` (le fuseau du
 restaurant) et `memberships`.
 
-## 2. Protéger une API (NestJS)
+## 2. Protéger une API (Next.js, route handlers)
 
-**Tout est protégé par défaut.** Les guards globaux (`SessionGuard` puis `PermissionGuard`)
-s'appliquent à **toutes** les routes, y compris les vôtres. Une route sans décorateur exige
-donc déjà une session valide et une organisation active.
+Le backend est une application **Next.js** qui ne sert que l'API. Chaque adresse est un
+fichier `route.ts` rangé dans `backend/src/app/api/`, exactement comme les pages du cours :
+
+| Fichier | Adresse |
+|---|---|
+| `src/app/api/ingredients/route.ts` | `GET` / `POST /api/ingredients` |
+| `src/app/api/ingredients/[id]/route.ts` | `GET` / `PATCH /api/ingredients/:id` |
+| `src/app/api/ingredients/[id]/corrections/route.ts` | `POST /api/ingredients/:id/corrections` |
+
+**Chaque handler s'écrit avec `defineRoute(...)`** (`src/lib/route.ts`). C'est cette fonction
+qui fait les contrôles côté serveur :
+1. limite de débit ;
+2. origine de la requête (CSRF) ;
+3. session ;
+4. mot de passe provisoire et organisation active ;
+5. permissions.
+
+**Une route est protégée par défaut** : il faut écrire `public: true` pour l'ouvrir. Un test
+automatique (`src/lib/route.spec.ts`) vérifie que **tous** les `route.ts` utilisent
+`defineRoute`.
 
 ```ts
-// backend/src/stock/stock.controller.ts (exemple pour le module stock)
-import { Body, Controller, Get, Post } from '@nestjs/common';
-import type { AuthContext } from '../common/auth-context.js';
-import { CurrentAuth, requireOrganization, RequirePermission } from '../common/decorators.js';
-import { Permission } from '../common/permissions.js';
-import { AuditService } from '../audit/audit.service.js';
+// backend/src/app/api/ingredients/route.ts (exemple pour le module stock)
+import { Permission } from '../../../common/permissions';
+import { defineRoute, requireOrganization } from '../../../lib/route';
+import { parseInput, readJson } from '../../../lib/validation';
+import { CreateIngredientSchema } from '../../../stock/dto/create-ingredient.dto';
+import { stockService } from '../../../stock/stock.service';
 
-@Controller('ingredients')
-export class IngredientsController {
-  constructor(private readonly service: IngredientsService, private readonly audit: AuditService) {}
+/** GET /api/ingredients */
+export const GET = defineRoute({ permissions: [Permission.STOCK_READ] }, ({ auth }) => {
+  const ctx = requireOrganization(auth); // 403 si aucune organisation n'est active
+  return stockService.list(ctx.organizationId); // filtre OBLIGATOIRE
+});
 
-  @Get()
-  @RequirePermission(Permission.STOCK_READ)
-  list(@CurrentAuth() auth: AuthContext) {
-    const ctx = requireOrganization(auth); // 403 si aucune organisation n'est active
-    return this.service.findAll(ctx.organizationId); // filtre OBLIGATOIRE
-  }
-
-  @Post(':id/corrections')
-  @RequirePermission(Permission.STOCK_ADJUST)
-  async correct(@CurrentAuth() auth: AuthContext /* , @Body() dto: CorrectionDto */) {
-    const ctx = requireOrganization(auth);
-    // ... votre logique, dans une transaction ...
-    await this.audit.record({
-      auth: ctx,
-      organizationId: ctx.organizationId,
-      action: 'STOCK_CORRECTED', // ajoutez-le dans audit/audit-actions.ts
-      target: { type: 'INGREDIENT', id: '…', label: 'Tomates' },
-      details: { quantity: { before: '2000', after: '1800' }, reason: 'Perte' },
-    });
-  }
-}
+/** POST /api/ingredients (201 automatique pour un POST) */
+export const POST = defineRoute({ permissions: [Permission.STOCK_MANAGE] }, async ({ req, auth, meta }) => {
+  const dto = parseInput(CreateIngredientSchema, await readJson(req)); // validation Zod
+  return stockService.create(requireOrganization(auth), dto, meta);
+});
 ```
 
-Décorateurs disponibles (`backend/src/common/decorators.ts`) :
+Avec une route dynamique, `params` contient les segments `[id]` :
+`defineRoute<{ id: string }>({...}, ({ params }) => ... uuidParam(params.id) ...)`.
 
-| Décorateur | Effet |
+Options de `defineRoute` :
+
+| Option | Effet |
 |---|---|
-| `@RequirePermission(P1, P2…)` | exige **toutes** les permissions listées, sinon 403 |
-| `@CurrentAuth()` | injecte l'`AuthContext` |
-| `requireOrganization(auth)` | garantit une organisation active et affine le type |
-| `@Public()` | route sans connexion (ex. menu QR public). À utiliser avec précaution |
-| `@AllowWithoutOrganization()` | rarement utile (profil, choix d'organisation) |
+| `permissions: [P1, P2]` | exige **toutes** les permissions listées, sinon 403 |
+| `public: true` | route sans connexion (ex. menu public). À utiliser avec précaution |
+| `allowWithoutOrganization: true` | rarement utile (profil, choix d'organisation) |
+| `rateLimit: () => ({ name, limit, windowMs })` | limite de débit propre à la route |
 
-**Ressource d'une autre organisation :** cherchez avec `{ id, organizationId: auth.organizationId }`.
+Ce que reçoit le handler : `auth` (la personne connectée), `params`, `req` (la requête),
+`meta` (IP et navigateur, pour l'historique). Il renvoie un objet, converti en JSON. Pour un
+code HTTP précis, utilisez `json(données, 200)`.
+
+**Une permission parmi plusieurs** (ex. caisse **ou** cuisine) : vérifiez-la dans le service,
+comme `assertAny` dans `orders/orders.service.ts`.
+
+**Historique (ACC-04)** : `auditService.record({ auth: ctx, organizationId: ctx.organizationId,
+action: 'STOCK_CORRECTED', target: {...}, details: {...}, ip: meta.ip })`. Ajoutez votre code
+d'action dans `audit/audit-actions.ts`.
+
+**Ressource d'une autre organisation :** cherchez avec `{ _id: id, organizationId: ctx.organizationId }`.
 Si rien n'est trouvé, renvoyez **404** (`Errors.notFound()`) plutôt que 403, pour ne pas
 confirmer que l'élément existe.
 
 **Données de deux parties (place de marché)** : une commande fournisseur est lisible par
-l'organisation acheteuse **ou** vendeuse. Écrivez par exemple
-`WHERE (buyerOrganizationId = :org OR sellerOrganizationId = :org)`.
+l'organisation acheteuse **ou** vendeuse. Filtrez par exemple avec
+`{ $or: [{ buyerOrganizationId: org }, { sellerOrganizationId: org }] }`.
 
 **Erreurs :** utilisez `AppError` ou `Errors` (`common/errors.ts`). Le format est toujours
 `{ statusCode, code, message, fields? }`, avec un message en français, que le frontend
 affiche directement.
 
-**Validation :** créez un DTO avec `class-validator`, comme `users/dto/*.ts`. Le
-`ValidationPipe` global refuse les champs inconnus. **Ne mettez jamais `organizationId` dans
-un DTO.**
+**Validation : avec Zod**, comme dans `users/dto/*.ts`. Utilisez `z.strictObject({...})` :
+un champ inconnu fait refuser la requête. **Ne mettez jamais `organizationId` dans un
+schéma** : l'organisation vient toujours de la session.
 
 ### Permissions déjà prévues pour vous
 
@@ -159,62 +208,64 @@ trouve dans `frontend/src/lib/permissions.ts`.
 4. Lancez `npm test` : les tests de `permissions.spec.ts` vérifient qu'aucune délégation ne
    donne de droit d'administration.
 
-## 3. Ajouter vos collections
+## 3. Ajouter vos collections (MongoDB / Mongoose)
 
-1. Créez le schéma `backend/src/<module>/<nom>.schema.ts` :
+1. Décrivez votre collection dans un fichier `*.schema.ts` (voir `users/membership.schema.ts`) :
 
    ```ts
-   import { randomUUID } from 'node:crypto';
-   import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+   import { Schema, Types } from 'mongoose';
+   import { baseOptions, uuidId } from '../database/schema-helpers.js';
 
-   @Schema({ timestamps: true, collection: 'mes_donnees', toJSON: { virtuals: true }, toObject: { virtuals: true } })
-   export class MaDonnee {
-     @Prop({ type: String, default: () => randomUUID() })
+   export interface Ingredient {
      _id: string;
-
-     // OBLIGATOIRE : toute donnée métier est rattachée à une organisation (voir §2).
-     @Prop({ type: String, required: true, maxlength: 36, index: true })
-     organizationId: string;
-     // … vos champs …
+     organizationId: string; // OBLIGATOIRE : isolation entre restaurants
+     name: string;
+     unit: 'g' | 'mL' | 'piece';
+     threshold: Types.Decimal128; // quantites et montants : Decimal128 (RG-03)
+     createdAt: Date;
+     updatedAt: Date;
    }
-   export const MaDonneeSchema = SchemaFactory.createForClass(MaDonnee);
+
+   export const IngredientSchema = new Schema<Ingredient>(
+     {
+       _id: uuidId, // identifiant non previsible
+       organizationId: { type: String, required: true, index: true },
+       name: { type: String, required: true, maxlength: 120 },
+       unit: { type: String, enum: ['g', 'mL', 'piece'], required: true },
+       threshold: { type: Schema.Types.Decimal128, required: true },
+     },
+     { ...baseOptions, collection: 'ingredients' },
+   );
    ```
 
-2. Enregistrez le modèle dans le **DatabaseModule global**
-   (`backend/src/database/database.module.ts`, tableau des modèles) : il devient
-   injectable partout via `@InjectModel(MaDonnee.name)`, sans `MongooseModule.forFeature`.
-   Une fois déclaré ici, pensez à l'exporter dans la liste des modèles si besoin.
+2. Déclarez le modèle dans votre dossier, avec le même mécanisme que `database/models.ts` :
+   `export const IngredientModel = defineModel<Ingredient>('Ingredient', IngredientSchema);`
+3. Utilisez-le dans votre service : `IngredientModel.find(...)`. Les routes appellent déjà
+   `connectDb()` via `defineRoute`.
+4. Filtrez **chaque** requête par organisation :
+   `IngredientModel.find({ organizationId: ctx.organizationId })`. Pour lire ou modifier un
+   élément : `findOne({ _id: id, organizationId: ctx.organizationId })`. N'utilisez jamais
+   `findById(id)` seul.
+5. Ajoutez votre modèle à `ALL_MODELS` dans `database/models.ts` : le seed et les tests
+   créeront ses index et videront sa collection.
 
-3. Déclarez les **index uniques** sur le schéma (les index s'appliquent automatiquement
-   au démarrage — aucune migration) :
+Les collections et les index sont créés automatiquement au démarrage : il n'y a pas de
+migration à écrire. Pour une recherche texte, utilisez `searchRegex()` de
+`database/schema-helpers.ts`, qui neutralise les caractères spéciaux.
 
-   ```ts
-   MaDonneeSchema.index({ organizationId: 1, nom: 1 }, { unique: true, name: 'uq_me_donnee_org_nom' });
-   ```
-
-4. Conventions de type :
-   - identifiants : **UUID en chaîne** (`_id` par `randomUUID()`) — contrat d'API `:id` inchangé ;
-   - quantités et montants : **chaînes décimales** (RG-03, ex. `"12.500"`) ; pour agréger,
-     `$toDecimal`/`$toDouble` puis `$toString` — jamais d'arithmétique flottante stockée ;
-   - dates : `Date` (UTC).
-
-5. Écrans/écritures transactionnelles (lot + mouvement, inventaire…) : passez par
-   `TransactionService.run(session => …)` et ajoutez **`.session(session)`** à TOUTES
-   les requêtes internes, sinon elles sortent de la transaction.
-
-**Documents hydratés : ne jamais les étaler** (`{ ...doc }` expose `$__`/`_doc`).
-Utilisez `plain(doc)` (`src/common/mongoose.ts`) ou `doc.toObject()` — le virtual `id`
-y est inclus grâce à `toObject: { virtuals: true }` déclaré sur tous les schémas.
-Pour les `.lean()`, mappez `id` explicitement : `rows.map(r => ({ ...r, id: r._id }))`.
-
+**Pas de transaction sur plusieurs documents** (installation MongoDB simple) : pour un stock,
+préférez une mise à jour **atomique conditionnelle** sur un seul document, par exemple
+`updateOne({ _id, organizationId, available: { $gte: qty } }, { $inc: { available: -qty } })`.
+Si aucune ligne n'est modifiée, c'est que le stock était insuffisant (NFR-03, deux commandes
+sur la dernière portion).
 ## 4. Paramètres du restaurant
 
-Injectez `SettingsService` (module global) et appelez :
+Importez `settingsService` (`settings/settings.service.ts`) et appelez :
 
 ```ts
-const s = await this.settings.getForOrganization(ctx.organizationId);
+const s = await settingsService.getForOrganization(ctx.organizationId);
 // s.currency, s.currencyDecimals, s.timezone, s.openingHours, s.serviceModes,
-// s.deliveryFee (chaîne décimale), s.pendingOrderTimeoutMinutes
+// s.deliveryFee (chaîne décimale, ex. "4.500"), s.pendingOrderTimeoutMinutes
 ```
 
 ## 5. Protéger une page (Next.js)
@@ -331,8 +382,10 @@ Voir aussi `ocr-service/tests/` (parsing + test d'intégration Tesseract).
 
 - Validez ensemble les noms des permissions et la matrice ci-dessus. Le cahier dit que le chef a
   les coûts et achats « selon délégation ».
-- Inscription en ligne des fournisseurs (FOU-01) : module 5 (Marketplace) ? Elle devra créer
-  l'organisation au statut `PENDING`.
+- Inscription des fournisseurs (FOU-01, B2B-01) : **faite par le module 1** (`/inscription-fournisseur`,
+  route `POST /api/public/supplier-registrations`). Le profil saisi (zones desservies, modes de
+  paiement) est dans `organizations.supplierProfile`. Le module 5 peut l'enrichir et gère le
+  catalogue.
 - Comptes clients (commande en ligne) : module 4 (Commandes) ?
 - Permissions propres à la finance (dépenses, caisse) : le module 6 pourra en ajouter
   (ex. `finance.manage`) en suivant la procédure ci-dessus.

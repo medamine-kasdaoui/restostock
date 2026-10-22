@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/modules/ModulePlaceholder";
+import { Forbidden, PageHeader } from "@/components/ui/States";
+import { OrderBoard } from "@/components/orders/OrderBoard";
+import { requireMe } from "@/lib/api-server";
+import { canAny } from "@/lib/permissions";
+import { moduleById } from "@/lib/modules";
 
 export const metadata: Metadata = { title: "Commandes" };
-
-/**
- * Module "Commandes" — page provisoire.
- * Remplacez <ModulePlaceholder /> par votre interface. Gardez la verification
- * d'acces en tete de page (voir INTEGRATION.md, section 5).
- */
-export default function Page() {
-  return <ModulePlaceholder id="commandes" />;
+export default async function Page() {
+  const me = await requireMe();
+  const mod = moduleById("commandes");
+  if (!canAny(me.user, mod.anyOf)) return <Forbidden />;
+  return <><PageHeader title="Commandes" description="Validez les commandes, suivez la cuisine et gérez les retraits ou les livraisons." /><OrderBoard user={me.user} /></>;
 }

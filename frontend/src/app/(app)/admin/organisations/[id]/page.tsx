@@ -10,7 +10,7 @@ import { Card, CardTitle } from "@/components/ui/Card";
 import { Alert, Forbidden, PageHeader } from "@/components/ui/States";
 import { apiGet, requireMe } from "@/lib/api-server";
 import { formatDateTime } from "@/lib/format";
-import { MEMBERSHIP_STATUS_LABELS, ORGANIZATION_STATUS_LABELS, ORGANIZATION_TYPE_LABELS } from "@/lib/labels";
+import { MEMBERSHIP_STATUS_LABELS, ORGANIZATION_STATUS_LABELS, ORGANIZATION_TYPE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/labels";
 import { can, Permission } from "@/lib/permissions";
 import type { Organization } from "@/lib/types";
 
@@ -76,12 +76,35 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
             </div>
           </Card>
         </div>
-        <Card className="h-fit">
-          <CardTitle>Statut</CardTitle>
-          <p className="mb-2"><Badge tone={statusTone(org.status)}>{ORGANIZATION_STATUS_LABELS[org.status]}</Badge></p>
-          {org.statusReason && <p className="mb-4 text-sm text-slate-700">Motif : {org.statusReason}</p>}
-          <OrganizationStatusActions organization={org} />
-        </Card>
+        <div className="space-y-4">
+          {org.supplierProfile && (
+            <Card>
+              <CardTitle>Profil fournisseur</CardTitle>
+              <dl className="space-y-3 text-sm">
+                <div>
+                  <dt className="text-slate-600">Zones desservies</dt>
+                  <dd className="font-medium">{org.supplierProfile.deliveryZones}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-600">Modes de paiement acceptés</dt>
+                  <dd className="font-medium">{org.supplierProfile.paymentMethods.map((m) => PAYMENT_METHOD_LABELS[m]).join(", ")}</dd>
+                </div>
+              </dl>
+            </Card>
+          )}
+          <Card className="h-fit">
+            <CardTitle>Statut</CardTitle>
+            <p className="mb-2"><Badge tone={statusTone(org.status)}>{ORGANIZATION_STATUS_LABELS[org.status]}</Badge></p>
+            {org.statusReason && <p className="mb-4 text-sm text-slate-700">Motif : {org.statusReason}</p>}
+            {org.status === "PENDING" && (
+              <p className="mb-4 text-sm text-slate-700">
+                Vérifiez le profil et le compte du responsable avant de valider : le fournisseur ne peut pas se connecter
+                tant que l&apos;organisation est en attente.
+              </p>
+            )}
+            <OrganizationStatusActions organization={org} />
+          </Card>
+        </div>
       </div>
     </>
   );

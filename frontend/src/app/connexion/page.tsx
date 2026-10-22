@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/forms/LoginForm";
 import { AuthCard } from "@/components/shell/AuthCard";
@@ -20,6 +21,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/connexion"
         {expire && <Alert tone="warning">Votre session a expiré. Veuillez vous reconnecter.</Alert>}
         {deconnecte && <Alert tone="success">Vous êtes déconnecté.</Alert>}
         <LoginForm />
+        <p className="border-t border-slate-200 pt-4 text-center text-sm text-slate-600">
+          Vous êtes fournisseur ?{" "}
+          <Link href="/inscription-fournisseur" className="font-semibold text-brand-700 hover:underline">
+            Créer un compte fournisseur
+          </Link>
+        </p>
       </div>
     </AuthCard>
   );

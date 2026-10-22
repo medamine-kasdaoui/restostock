@@ -18,7 +18,7 @@ navigateur / téléphone (PWA)
 frontend/  Next.js 16 (App Router, React 19, TypeScript, Tailwind CSS 4)
         │  /api/* est relayé (rewrites) vers ↓
         ▼
-backend/   NestJS 12 (TypeScript) : sécurité, règles métier, validation
+backend-next/ Next.js 16 (route handlers src/app/api, port 4200) : sécurité, règles métier, validation
         │  Mongoose
         ▼
 MongoDB local (replica set « rs0 », port 27017) : base « restostock »
@@ -27,9 +27,9 @@ MongoDB local (replica set « rs0 », port 27017) : base « restostock »
 Le **replica set est obligatoire** : les opérations critiques (lot + mouvement d'un même
 flux) sont écrites dans une **transaction MongoDB** qui n'existe que sur un replica set.
 
-**Pourquoi un serveur NestJS séparé ?** C'est le choix du cahier des charges (chapitre 13)
+**Pourquoi un serveur API séparé ?** C'est le choix du cahier des charges (chapitre 13)
 et de l'équipe : un backend unique et modulaire, où chaque membre ajoute son module.
-Next.js s'occupe de l'interface et relaie les appels `/api` vers NestJS. Le navigateur ne
+Next.js s'occupe de l'interface et relaie les appels `/api` vers l'API (backend-next). Le navigateur ne
 parle donc qu'à une seule adresse : le cookie de session fonctionne sans configuration CORS,
 et le Service Worker peut facilement exclure `/api` du cache.
 
@@ -116,11 +116,11 @@ npm install
 
 Ouvrir deux terminaux.
 
-**Terminal 1 — API** (http://localhost:4000/api) :
+**Terminal 1 — API** (http://localhost:4200/api) :
 
 ```bash
-cd backend
-npm run start:dev
+cd backend-next
+npm run dev
 ```
 
 **Terminal 2 — interface** (http://localhost:3000) :
@@ -286,7 +286,7 @@ masqueraient vos modifications. On peut le forcer avec `NEXT_PUBLIC_ENABLE_SW=tr
 - Le modèle Next 16.4 active `cacheComponents` ; nous l'avons **désactivé**. Il impose des
   `<Suspense>` autour de chaque lecture de session, notion hors du cours, et des pages
   d'administration ne doivent de toute façon pas être mises en cache.
-- NestJS 12 utilise **Vitest** (et plus Jest) pour les tests.
+- Le backend (backend-next, Next.js) utilise **Vitest** pour les tests.
 
 ## 6. Base de données
 

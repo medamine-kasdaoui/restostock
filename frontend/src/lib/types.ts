@@ -76,6 +76,8 @@ export interface Organization {
   updatedAt: string;
   ownersCount?: number;
   owners?: Employee[];
+  /** Renseigne a l'inscription d'un fournisseur (zones, modes de paiement). */
+  supplierProfile?: { deliveryZones: string; paymentMethods: ("CASH" | "ONLINE")[] } | null;
 }
 
 export interface AuditEntry {

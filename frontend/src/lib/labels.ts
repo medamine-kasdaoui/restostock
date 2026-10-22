@@ -44,6 +44,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   USER_REACTIVATED: "Compte réactivé",
   USER_SESSIONS_REVOKED: "Sessions fermées",
   ORGANIZATION_CREATED: "Organisation créée",
+  SUPPLIER_REGISTERED: "Inscription d'un fournisseur",
   ORGANIZATION_UPDATED: "Organisation modifiée",
   ORGANIZATION_ACTIVATED: "Organisation activée",
   ORGANIZATION_SUSPENDED: "Organisation suspendue",
@@ -65,6 +66,24 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   AI_SCAN_CONFIRMED: "Scan confirmé",
   AI_SCAN_REJECTED: "Scan rejeté",
   AI_SCAN_OCR_RETRIED: "OCR relancé",
+  // Module Commandes (membre 4).
+  ORDER_ACCEPT: "Commande acceptée",
+  ORDER_REJECT: "Commande refusée",
+  ORDER_START: "Préparation commencée",
+  ORDER_READY: "Commande prête",
+  ORDER_CANCEL: "Commande annulée",
+  ORDER_HANDOVER: "Commande remise au client",
+  ORDER_DISPATCH: "Commande confiée au livreur",
+  ORDER_DELIVER: "Commande livrée",
+  ORDER_PAYMENT_RECORDED: "Paiement encaissé",
+  ORDER_PAYMENT_CORRECTED: "Paiement corrigé",
+  ORDER_INCIDENT_CREATED: "Incident signalé",
+  ORDER_INCIDENT_RESOLVED: "Incident résolu",
+};
+
+export const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  CASH: "Espèces",
+  ONLINE: "Paiement en ligne",
 };
 
 export const DAY_LABELS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
@@ -90,10 +109,17 @@ export const FIELD_LABELS: Record<string, string> = {
   after: "Après",
   reason: "Motif",
   sessionsClosed: "Sessions fermées",
+  from: "De",
+  to: "Vers",
+  amount: "Montant",
+  resolution: "Résolution",
+  description: "Description",
   otherSessionsClosed: "Autres sessions fermées",
   type: "Type",
   status: "Statut",
   ownerEmail: "E-mail du responsable",
   ownerRole: "Rôle du responsable",
   organization: "Organisation",
+  deliveryZones: "Zones desservies",
+  paymentMethods: "Modes de paiement",
 };
