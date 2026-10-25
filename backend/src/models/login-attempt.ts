@@ -1,4 +1,4 @@
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 
 /**
  * Chaque tentative de connexion. Sert a limiter les essais (NFR-05) et a
@@ -21,4 +21,5 @@ LoginAttemptSchema.index({ email: 1, createdAt: -1 }, { name: 'idx_login_attempt
 LoginAttemptSchema.index({ ip: 1, createdAt: -1 }, { name: 'idx_login_attempt_ip_date' });
 
 export type LoginAttempt = InferSchemaType<typeof LoginAttemptSchema>;
-export const LoginAttemptModel: Model<LoginAttempt> = model<LoginAttempt>('LoginAttempt', LoginAttemptSchema);
+export const LoginAttemptModel: Model<LoginAttempt> =
+  (models.LoginAttempt as Model<LoginAttempt>) || model<LoginAttempt>('LoginAttempt', LoginAttemptSchema);

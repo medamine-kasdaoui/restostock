@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 
 export enum LotStatus {
   /** Disponible a la consommation. */
@@ -43,4 +43,4 @@ export const StockLotSchema = new Schema(
 StockLotSchema.index({ ingredientId: 1, lotNumber: 1 }, { unique: true, name: 'uq_lot_ingredient_number' });
 
 export type StockLot = InferSchemaType<typeof StockLotSchema>;
-export const StockLotModel: Model<StockLot> = model<StockLot>('StockLot', StockLotSchema);
+export const StockLotModel: Model<StockLot> = (models.StockLot as Model<StockLot>) || model<StockLot>('StockLot', StockLotSchema);

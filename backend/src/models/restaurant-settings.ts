@@ -1,4 +1,4 @@
-import { Schema, model, type Model } from 'mongoose';
+import { Schema, model, models, type Model } from 'mongoose';
 
 export interface OpeningHoursDay {
   /** 0 = lundi ... 6 = dimanche */
@@ -62,7 +62,6 @@ export type RestaurantSettings = {
   updatedAt: Date;
   organizationId?: string;
 };
-export const RestaurantSettingsModel: Model<RestaurantSettings> = model<RestaurantSettings>(
-  'RestaurantSettings',
-  RestaurantSettingsSchema,
-);
+export const RestaurantSettingsModel: Model<RestaurantSettings> =
+  (models.RestaurantSettings as Model<RestaurantSettings>) ||
+  model<RestaurantSettings>('RestaurantSettings', RestaurantSettingsSchema);

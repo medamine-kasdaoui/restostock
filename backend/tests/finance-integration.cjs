@@ -1,0 +1,34 @@
+// Explicit integration test: temporary organisation IDs; all test documents removed in finally.
+require('reflect-metadata');
+require('@next/env').loadEnvConfig(process.cwd());
+const ts=require('typescript'),fs=require('node:fs');
+require.extensions['.ts']=(module,file)=>module._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true,experimentalDecorators:true,emitDecoratorMetadata:true}}).outputText,file);
+const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),mongoose=require('mongoose');
+const {connectDb}=require('../src/lib/db.ts');
+const {createEntry,payEntry,financeSummary,financeInsights}=require('../src/services/finance.ts');
+const {FinanceEntryModel}=require('../src/models/finance-entry.ts');
+const {OrderModel}=require('../src/models/order.ts');
+const {AuditLogModel}=require('../src/models/audit-log.ts');
+const auth={organizationId:randomUUID(),organizationName:'Finance integration test',organizationType:'RESTAURANT',userId:randomUUID(),membershipId:randomUUID(),firstName:'Test',lastName:'Finance',role:'PATRON',permissions:['analytics.view','payments.record']};
+const other={...auth,organizationId:randomUUID()};
+(async()=>{await connectDb();await FinanceEntryModel.init();try{
+ const input={idempotencyKey:randomUUID(),kind:'SUPPLIER',label:'Test purchase',party:'Test supplier',category:'Stock',reference:'TEST-'+randomUUID(),amount:'50.000'};
+ const entry=await createEntry(auth,input);
+ assert.equal((await createEntry(auth,input))._id,entry._id);
+ const payment={idempotencyKey:randomUUID(),amount:'20.000',method:'CASH'};
+ const results=await Promise.all([payEntry(auth,entry._id,payment),payEntry(auth,entry._id,payment)]);
+ assert.equal(results[0].paid,20000);assert.equal(results[1].paid,20000);
+ await assert.rejects(()=>payEntry(auth,entry._id,{...payment,idempotencyKey:randomUUID(),amount:'31.000'}));
+ await assert.rejects(()=>payEntry(other,entry._id,{...payment,idempotencyKey:randomUUID()}));
+ const cashier={...auth,permissions:['payments.record']};
+ await assert.rejects(()=>createEntry(cashier,input));
+ await assert.rejects(()=>financeInsights(cashier,30));
+ await assert.rejects(()=>financeSummary({...auth,permissions:[]},30));
+ await OrderModel.create({organizationId:auth.organizationId,channel:'COUNTER',businessDate:'2026-10-25',dailyNumber:1,subtotal:48,total:48,lines:[],trackingToken:randomUUID(),estimatedPreparationMinutes:10,payments:[{_id:randomUUID(),amount:18,method:'CASH',createdAt:new Date()}]});
+ const s=await financeSummary(auth,30);
+ assert.equal(s.summary.incoming,18000);assert.equal(s.summary.outgoing,20000);assert.equal(s.summary.cash,-2000);assert.equal(s.summary.payable,30000);assert.equal(s.summary.receivable,30000);
+ const c=await financeSummary(cashier,30);assert.equal(c.records.length,1);assert.equal(c.summary.payable,null);assert.equal(c.summary.cash,null);assert.equal(c.flows.length,1);
+ const o=await financeSummary(other,30);assert.equal(o.records.length,0);assert.equal(o.summary.incoming,0);
+ assert.equal(await AuditLogModel.countDocuments({organizationId:auth.organizationId}),2);
+ console.log('PASS: transaction, idempotent concurrent payments, partial payment, overpayment rejection, organization isolation, cashier restrictions, shared order totals and audit.');
+}finally{for(const model of [FinanceEntryModel,OrderModel,AuditLogModel])await model.deleteMany({organizationId:auth.organizationId});await mongoose.disconnect();}})().catch(e=>{console.error(e.name,e.message);process.exitCode=1;});

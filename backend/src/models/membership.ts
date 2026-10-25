@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 import { MembershipRole } from '../lib/permissions';
 
 export const MembershipStatus = {
@@ -30,4 +30,5 @@ export const MembershipSchema = new Schema(
 MembershipSchema.index({ userId: 1, organizationId: 1 }, { unique: true, name: 'uq_membership_user_org' });
 
 export type Membership = InferSchemaType<typeof MembershipSchema>;
-export const MembershipModel: Model<Membership> = model<Membership>('Membership', MembershipSchema);
+export const MembershipModel: Model<Membership> =
+  (models.Membership as Model<Membership>) || model<Membership>('Membership', MembershipSchema);

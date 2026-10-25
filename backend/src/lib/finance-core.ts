@@ -1,0 +1,6 @@
+/** Finance stores integer minor units, never IEEE-754 totals. Order adapters convert existing dinars. */
+export type FinanceFlow={id:string;date:string;amount:number;method:string;label:string;source:string};
+export function minor(value:number,decimals=3){const result=Math.round(value*10**decimals);if(!Number.isFinite(value)||!Number.isSafeInteger(result))throw Error('Montant invalide');return result;}
+export function parseAmount(value:unknown,decimals=3){if(typeof value!=='string'||!new RegExp(`^\\d{1,7}(?:\\.\\d{1,${Math.max(1,decimals)}})?$`).test(value))throw Error('Utilisez un montant décimal positif.');if(decimals===0&&value.includes('.'))throw Error('Aucune décimale autorisée.');const result=minor(Number(value),decimals);if(result<=0)throw Error('Le montant doit être positif.');return result;}
+export function summarizeFlows(flows:FinanceFlow[],from:string,to:string){const period=flows.filter(f=>f.date>=from&&f.date<to);return {incoming:period.reduce((n,f)=>n+Math.max(0,f.amount),0),outgoing:period.reduce((n,f)=>n+Math.max(0,-f.amount),0),net:period.reduce((n,f)=>n+f.amount,0),cash:flows.filter(f=>f.method==='CASH'&&f.date<to).reduce((n,f)=>n+f.amount,0),flows:period.sort((a,b)=>b.date.localeCompare(a.date))};}
+export function csvCell(v:unknown){const s=String(v??'');return '"'+(/^[=+@\-\t\r]/.test(s)?"'"+s:s).replaceAll('"','""')+'"';}

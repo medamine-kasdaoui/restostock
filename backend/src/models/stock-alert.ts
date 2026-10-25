@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 
 export enum AlertType {
   /** Stock sous le seuil minStock. */
@@ -47,4 +47,5 @@ StockAlertSchema.index({ ingredientId: 1, type: 1, status: 1 }, { name: 'idx_ale
 StockAlertSchema.index({ organizationId: 1, status: 1 }, { name: 'idx_alert_org_status' });
 
 export type StockAlert = InferSchemaType<typeof StockAlertSchema>;
-export const StockAlertModel: Model<StockAlert> = model<StockAlert>('StockAlert', StockAlertSchema);
+export const StockAlertModel: Model<StockAlert> =
+  (models.StockAlert as Model<StockAlert>) || model<StockAlert>('StockAlert', StockAlertSchema);

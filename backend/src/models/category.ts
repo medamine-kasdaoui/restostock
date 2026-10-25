@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 
 /**
  * Categorie d'ingredients (legumes, viandes, epices...). Propriete du
@@ -21,4 +21,5 @@ export const CategorySchema = new Schema(
 CategorySchema.index({ organizationId: 1, name: 1 }, { unique: true, name: 'uq_category_org_name' });
 
 export type Category = InferSchemaType<typeof CategorySchema>;
-export const CategoryModel: Model<Category> = model<Category>('Category', CategorySchema);
+export const CategoryModel: Model<Category> =
+  (models.Category as Model<Category>) || model<Category>('Category', CategorySchema);

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 
 /**
  * Session de connexion stockee en base. Le client garde un jeton aleatoire
@@ -25,4 +25,4 @@ export const SessionSchema = new Schema(
 );
 
 export type Session = InferSchemaType<typeof SessionSchema>;
-export const SessionModel: Model<Session> = model<Session>('Session', SessionSchema);
+export const SessionModel: Model<Session> = (models.Session as Model<Session>) || model<Session>('Session', SessionSchema);

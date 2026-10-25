@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 
 export enum ScanDocumentType {
   /** Facture fournisseur. */
@@ -75,4 +75,4 @@ AIScanSchema.index({ organizationId: 1, documentUrl: 1 }, { unique: true, name: 
 AIScanSchema.index({ organizationId: 1, status: 1 }, { name: 'idx_scan_org_status' });
 
 export type AIScan = InferSchemaType<typeof AIScanSchema>;
-export const AIScanModel: Model<AIScan> = model<AIScan>('AIScan', AIScanSchema);
+export const AIScanModel: Model<AIScan> = (models.AIScan as Model<AIScan>) || model<AIScan>('AIScan', AIScanSchema);

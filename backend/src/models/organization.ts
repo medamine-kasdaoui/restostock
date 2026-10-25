@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 import { OrganizationType } from '../lib/permissions';
 
 export const OrganizationStatus = {
@@ -80,4 +80,5 @@ export function slugify(value: string): string {
 export const DEFAULT_TIMEZONE = 'Africa/Tunis';
 
 export type Organization = InferSchemaType<typeof OrganizationSchema>;
-export const OrganizationModel: Model<Organization> = model<Organization>('Organization', OrganizationSchema);
+export const OrganizationModel: Model<Organization> =
+  (models.Organization as Model<Organization>) || model<Organization>('Organization', OrganizationSchema);

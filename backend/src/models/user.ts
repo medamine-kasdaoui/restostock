@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 
 /**
  * Identite d'une personne. Le role n'est PAS ici : il depend de l'organisation
@@ -31,4 +31,4 @@ export const UserSchema = new Schema(
 );
 
 export type User = InferSchemaType<typeof UserSchema>;
-export const UserModel: Model<User> = model<User>('User', UserSchema);
+export const UserModel: Model<User> = (models.User as Model<User>) || model<User>('User', UserSchema);

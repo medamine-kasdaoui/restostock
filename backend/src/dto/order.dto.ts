@@ -66,6 +66,10 @@ export class OrderTransitionDto {
 /** POST /api/orders/:id/payments — encaissement en espèces. */
 export class RecordPaymentDto {
   @IsOptional()
+  @IsUUID(4)
+  idempotencyKey?: string;
+
+  @IsOptional()
   @Type(() => Number)
   @Min(0.001, { message: 'Saisissez un montant en espèces valide.' })
   @Max(100000, { message: 'Montant trop élevé.' })

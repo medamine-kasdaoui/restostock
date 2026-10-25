@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 
 /**
  * Ligne d'un inventaire : le stock recalcule au moment du comptage, la
@@ -29,4 +29,5 @@ export const InventoryLineSchema = new Schema(
 InventoryLineSchema.index({ inventoryId: 1, ingredientId: 1 }, { unique: true, name: 'uq_inventory_line_ingredient' });
 
 export type InventoryLine = InferSchemaType<typeof InventoryLineSchema>;
-export const InventoryLineModel: Model<InventoryLine> = model<InventoryLine>('InventoryLine', InventoryLineSchema);
+export const InventoryLineModel: Model<InventoryLine> =
+  (models.InventoryLine as Model<InventoryLine>) || model<InventoryLine>('InventoryLine', InventoryLineSchema);

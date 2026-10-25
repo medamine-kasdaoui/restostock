@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 
 export enum MovementType {
   /** Reception fournisseur : cree ou remplit un lot. */
@@ -77,4 +77,5 @@ StockMovementSchema.index(
 );
 
 export type StockMovement = InferSchemaType<typeof StockMovementSchema>;
-export const StockMovementModel: Model<StockMovement> = model<StockMovement>('StockMovement', StockMovementSchema);
+export const StockMovementModel: Model<StockMovement> =
+  (models.StockMovement as Model<StockMovement>) || model<StockMovement>('StockMovement', StockMovementSchema);

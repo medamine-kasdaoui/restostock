@@ -316,6 +316,8 @@ export async function recordPayment(auth: OrganizationAuthContext, id: string, d
   assertRestaurant(auth);
   assertAny(auth, [Permission.PAYMENTS_RECORD]);
   const order = await findInOrganization(auth, id);
+  const prior = dto.idempotencyKey ? order.payments.find(p => p._id === dto.idempotencyKey) : undefined;
+  if (prior) return { order: view(order, true), payment: prior, changeReturned: prior.changeReturned };
   const reason = dto.reason ?? '';
   const paidBefore = order.payments.reduce((sum, p) => sum + p.amount, 0);
 
@@ -328,7 +330,7 @@ export async function recordPayment(auth: OrganizationAuthContext, id: string, d
       throw new AppError(400, 'PAYMENT_CORRECTION_INVALID', 'Une correction exige un paiement existant, non corrigé, et un motif.');
     }
     payment = {
-      _id: randomUUID(),
+      _id: dto.idempotencyKey ?? randomUUID(),
       amount: -Math.abs(original.amount),
       cashReceived: null,
       changeReturned: 0,
@@ -345,7 +347,7 @@ export async function recordPayment(auth: OrganizationAuthContext, id: string, d
     if (!remaining) throw Errors.conflict('PAYMENT_ALREADY_SETTLED', 'Cette commande est déjà réglée.');
     const applied = Math.min(dto.cashReceived, remaining);
     payment = {
-      _id: randomUUID(),
+      _id: dto.idempotencyKey ?? randomUUID(),
       amount: applied,
       cashReceived: dto.cashReceived,
       changeReturned: round(dto.cashReceived - applied),
@@ -564,6 +566,8 @@ function view(order: Order, privateFields = false) {
     status: order.status,
     statusLabel: ORDER_STATUS_LABELS[order.status],
     paymentStatus: order.paymentStatus,
+    paidAmount: round(order.payments.reduce((sum,p)=>sum+p.amount,0)),
+    remainingAmount: round(Math.max(0,order.total-order.payments.reduce((sum,p)=>sum+p.amount,0))),
     subtotal: order.subtotal,
     deliveryFee: order.deliveryFee,
     total: order.total,

@@ -31,6 +31,8 @@ export interface AppEnv {
   publicPerMinute: number;
   /** Limite des inscriptions publiques de fournisseur (B2B-01), par IP et par heure. */
   registrationsPerHour: number;
+  /** NVIDIA NIM est optionnel : l'assistant reste disponible en mode déterministe sans ces valeurs. */
+  nvidia: { apiKey: string | null; baseUrl: string; model: string; timeoutMs: number };
 }
 
 function required(name: string): string {
@@ -80,5 +82,11 @@ export function loadEnv(): AppEnv {
     orderDefaultPreparationMinutes: int('ORDER_DEFAULT_PREPARATION_MINUTES', 12),
     publicPerMinute: int('PUBLIC_RATE_LIMIT_PER_MINUTE', 30),
     registrationsPerHour: int('REGISTRATION_RATE_LIMIT_PER_HOUR', 5),
+    nvidia: {
+      apiKey: process.env.NVIDIA_NIM_API_KEY || null,
+      baseUrl: process.env.NVIDIA_NIM_BASE_URL || 'https://integrate.api.nvidia.com/v1',
+      model: process.env.NVIDIA_NIM_MODEL || 'nvidia/nemotron-3.5-bolt-e4b',
+      timeoutMs: int('NVIDIA_NIM_TIMEOUT_MS', 20000),
+    },
   };
 }

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 
 export enum InventoryStatus {
   /** Comptage en cours. */
@@ -44,4 +44,5 @@ InventorySchema.index(
 );
 
 export type Inventory = InferSchemaType<typeof InventorySchema>;
-export const InventoryModel: Model<Inventory> = model<Inventory>('Inventory', InventorySchema);
+export const InventoryModel: Model<Inventory> =
+  (models.Inventory as Model<Inventory>) || model<Inventory>('Inventory', InventorySchema);

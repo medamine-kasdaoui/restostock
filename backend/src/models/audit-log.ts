@@ -1,4 +1,4 @@
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 
 /**
  * Journal des actions importantes (ACC-04). Volontairement SANS reference :
@@ -29,4 +29,5 @@ AuditLogSchema.index({ organizationId: 1, createdAt: -1 }, { name: 'idx_audit_or
 AuditLogSchema.index({ actorRole: 1, createdAt: -1 }, { name: 'idx_audit_role_date' });
 
 export type AuditLog = InferSchemaType<typeof AuditLogSchema>;
-export const AuditLogModel: Model<AuditLog> = model<AuditLog>('AuditLog', AuditLogSchema);
+export const AuditLogModel: Model<AuditLog> =
+  (models.AuditLog as Model<AuditLog>) || model<AuditLog>('AuditLog', AuditLogSchema);

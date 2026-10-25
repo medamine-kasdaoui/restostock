@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 import {
   DeliveryStatus,
   IncidentStatus,
@@ -212,5 +212,6 @@ OrderCounterSchema.index({ organizationId: 1, businessDate: 1 }, { unique: true,
 
 export type OrderCounter = InferSchemaType<typeof OrderCounterSchema>;
 
-export const OrderModel: Model<Order> = model<Order>('Order', OrderSchema);
-export const OrderCounterModel: Model<OrderCounter> = model<OrderCounter>('OrderCounter', OrderCounterSchema);
+export const OrderModel: Model<Order> = (models.Order as Model<Order>) || model<Order>('Order', OrderSchema);
+export const OrderCounterModel: Model<OrderCounter> =
+  (models.OrderCounter as Model<OrderCounter>) || model<OrderCounter>('OrderCounter', OrderCounterSchema);

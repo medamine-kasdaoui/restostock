@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 import { BaseUnit } from '../lib/units';
 
 /**
@@ -32,4 +32,5 @@ export const IngredientSchema = new Schema(
 IngredientSchema.index({ organizationId: 1, name: 1 }, { unique: true, name: 'uq_ingredient_org_name' });
 
 export type Ingredient = InferSchemaType<typeof IngredientSchema>;
-export const IngredientModel: Model<Ingredient> = model<Ingredient>('Ingredient', IngredientSchema);
+export const IngredientModel: Model<Ingredient> =
+  (models.Ingredient as Model<Ingredient>) || model<Ingredient>('Ingredient', IngredientSchema);

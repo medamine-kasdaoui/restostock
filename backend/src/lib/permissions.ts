@@ -61,6 +61,8 @@ export const Permission = {
   SUPPLIER_CATALOG_MANAGE: 'supplier.catalog.manage',
   SUPPLIER_ORDERS_MANAGE: 'supplier.orders.manage',
   SUPPLIER_PAYMENTS_MANAGE: 'supplier.payments.manage',
+  TAX_READ: 'tax.read',
+  TAX_MANAGE: 'tax.manage',
 } as const;
 
 export type Permission = (typeof Permission)[keyof typeof Permission];
@@ -94,6 +96,8 @@ export const ROLE_PERMISSIONS: Record<ActiveRole, readonly Permission[]> = {
     P.PURCHASE_APPROVE,
     P.PURCHASE_RECEIVE,
     P.ANALYTICS_VIEW,
+    P.TAX_READ,
+    P.TAX_MANAGE,
   ],
   [MembershipRole.CHEF]: [
     P.SETTINGS_READ,
@@ -117,6 +121,7 @@ export const ROLE_PERMISSIONS: Record<ActiveRole, readonly Permission[]> = {
     P.SUPPLIER_CATALOG_MANAGE,
     P.SUPPLIER_ORDERS_MANAGE,
     P.SUPPLIER_PAYMENTS_MANAGE,
+    P.TAX_READ,
   ],
 };
 
