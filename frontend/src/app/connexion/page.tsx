@@ -27,6 +27,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/connexion"
             Créer un compte fournisseur
           </Link>
         </p>
+        <p className="text-center text-sm text-slate-600">
+          <Link href="/installation" className="font-semibold text-brand-700 hover:underline">
+            Installer RestoStock sur cet appareil
+          </Link>
+        </p>
       </div>
     </AuthCard>
   );

@@ -38,6 +38,9 @@ export default async function AccountPage() {
                 Changer d&apos;organisation
               </Link>
             )}
+            <Link href="/installation" className={buttonClass("secondary")}>
+              Installer l&apos;application
+            </Link>
             <LogoutButton variant="secondary" />
           </div>
         </Card>
