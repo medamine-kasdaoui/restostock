@@ -58,6 +58,7 @@ export default async function StockDashboardPage() {
         }
       />
       <StockNav />
+      {can(me.user, Permission.ANALYTICS_VIEW) && <Link href="/finance/rapports" className="my-4 inline-block text-sm font-semibold text-brand-700 underline">Consulter la valorisation des pertes et les rapports financiers →</Link>}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard

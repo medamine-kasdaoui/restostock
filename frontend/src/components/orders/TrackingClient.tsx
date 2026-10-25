@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api-client";
 
-type TrackedOrder = { dailyNumber: number; status: string; statusLabel: string; channel: string; total: number; currency: string; estimatedPreparationMinutes: number; pickupClaimedAt: string | null; lines: { dishName: string; quantity: number }[]; events: { toStatus: string; createdAt: string }[] };
+type TrackedOrder = { dailyNumber: number; status: string; statusLabel: string; channel: string; total: number; paidAmount: number; remainingAmount: number; paymentStatus: string; currency: string; estimatedPreparationMinutes: number; pickupClaimedAt: string | null; lines: { dishName: string; quantity: number }[]; events: { toStatus: string; createdAt: string }[] };
 const money = (amount: number) => new Intl.NumberFormat("fr-TN", { style: "currency", currency: "TND", minimumFractionDigits: 3 }).format(amount);
 
 export function TrackingClient({ token }: { token: string }) {
@@ -34,6 +34,7 @@ export function TrackingClient({ token }: { token: string }) {
       <h2 className="mt-7 font-semibold">Votre panier</h2>
       <ul className="mt-2 divide-y divide-slate-100">{order.lines.map((line, index) => <li key={`${line.dishName}-${index}`} className="flex justify-between py-2 text-sm"><span>{line.quantity} × {line.dishName}</span></li>)}</ul>
       <div className="mt-3 flex justify-between border-t border-slate-100 pt-3 font-bold"><span>Total</span><span>{money(order.total)}</span></div>
+      <section className="mt-6 rounded-xl border border-brand-200 bg-brand-50 p-4"><h2 className="font-semibold">Votre paiement</h2><dl className="mt-3 space-y-2 text-sm"><div className="flex justify-between"><dt>Déjà réglé</dt><dd>{money(order.paidAmount ?? 0)}</dd></div><div className="flex justify-between"><dt>Restant à payer</dt><dd>{money(order.remainingAmount ?? order.total)}</dd></div></dl><p className="mt-3 text-sm font-semibold">{order.paymentStatus === "PAID" ? "Paiement reçu — merci !" : order.paymentStatus === "PARTIAL" ? "Paiement partiel enregistré" : "Paiement en espèces auprès du restaurant"}</p></section>
       <h2 className="mt-7 font-semibold">Étapes</h2>
       <ol className="mt-3 space-y-3">{order.events.map((event, index) => <li key={`${event.toStatus}-${index}`} className="flex items-start gap-3 text-sm"><span className="mt-1 h-2.5 w-2.5 rounded-full bg-brand-600" /><span>{labelFor(event.toStatus)} <span className="text-slate-500">· {new Date(event.createdAt).toLocaleTimeString("fr-TN", { hour: "2-digit", minute: "2-digit" })}</span></span></li>)}</ol>
       <p className="mt-6 text-xs text-slate-500">Le suivi s’actualise automatiquement. Le paiement se fait en espèces au retrait ou à la livraison.</p>

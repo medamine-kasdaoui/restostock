@@ -31,6 +31,8 @@ export const Permission = {
   SUPPLIER_CATALOG_MANAGE: "supplier.catalog.manage",
   SUPPLIER_ORDERS_MANAGE: "supplier.orders.manage",
   SUPPLIER_PAYMENTS_MANAGE: "supplier.payments.manage",
+  TAX_READ: "tax.read",
+  TAX_MANAGE: "tax.manage",
 } as const;
 
 export type Permission = (typeof Permission)[keyof typeof Permission];
