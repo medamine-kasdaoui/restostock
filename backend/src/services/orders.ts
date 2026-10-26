@@ -29,8 +29,12 @@ import type {
 } from '../dto/order.dto';
 import { OrderCounterModel, OrderModel, type Order, type OrderCounter, type OrderLine, type OrderPayment } from '../models/order';
 import { DEFAULT_TIMEZONE, OrganizationModel, OrganizationStatus, type Organization } from '../models/organization';
+import { Recipe } from '../models/production';
+import { getProductionStock } from './production-stock';
 import { RestaurantSettingsModel } from '../models/restaurant-settings';
 import { recordAudit } from './audit';
+import { findAvailableMenuItem, getMenuForOrganization } from './production-api';
+import { applyStockDelta, compatibleUnit, inStockTransaction, toBase, type RecipeUnit } from './production-stock';
 
 /**
  * Module Commandes (port du backend d'equipe, travail de Rayhana).
@@ -62,6 +66,8 @@ const invalid = (message: string, fields?: Record<string, string>) =>
 export async function publicMenu(slug: string) {
   const restaurant = await findRestaurant(slug);
   const settings = await RestaurantSettingsModel.findById(restaurant._id);
+  const liveMenu = await getMenuForOrganization(restaurant._id);
+  const hasRecipes = liveMenu.items.length > 0;
   return {
     restaurant: {
       id: restaurant._id,
@@ -70,10 +76,10 @@ export async function publicMenu(slug: string) {
       address: restaurant.address,
       phone: restaurant.phone,
     },
-    currency: settings?.currency ?? 'TND',
-    categories: [...new Set(DEMO_MENU.map((item) => item.category))],
-    items: DEMO_MENU.map((item) => ({ ...item })),
-    simulated: true,
+    currency: settings?.currency ?? liveMenu.currency ?? 'TND',
+    categories: hasRecipes ? liveMenu.categories : [...new Set(DEMO_MENU.map((item) => item.category))],
+    items: hasRecipes ? liveMenu.items : DEMO_MENU.map((item) => ({ ...item })),
+    simulated: !hasRecipes,
   };
 }
 
@@ -99,12 +105,15 @@ export async function createPublicOrder(slug: string, dto: CreatePublicOrderDto,
   }
 
   // Prix recalcules par le serveur a partir du menu : le client n'envoie que des identifiants.
-  const lines: OrderLine[] = dto.items.map((item) => {
-    const dish = DEMO_MENU.find((row) => row.id === item.dishId && row.available);
+  const liveMenu = await getMenuForOrganization(restaurant._id);
+  const lines: OrderLine[] = await Promise.all(dto.items.map(async (item) => {
+    const dish = liveMenu.items.length
+      ? await findAvailableMenuItem(restaurant._id, item.dishId)
+      : DEMO_MENU.find((row) => row.id === item.dishId && row.available);
     if (!dish) throw invalid("Un plat de votre panier n'est plus disponible.", { items: 'Actualisez le menu puis réessayez.' });
     const options: OrderLine['options'] = [];
     for (const extraId of item.extraIds ?? []) {
-      const extra = dish.extras.find((option) => option.id === extraId);
+      const extra = dish.extras.find((option: { id: string; label: string; price: number }) => option.id === extraId);
       if (!extra) throw invalid('Supplément invalide.');
       options.push({ label: extra.label, type: OptionType.EXTRA, priceDelta: extra.price });
     }
@@ -124,7 +133,7 @@ export async function createPublicOrder(slug: string, dto: CreatePublicOrderDto,
       options,
       notes: item.notes || null,
     };
-  });
+  }));
 
   const settings = await RestaurantSettingsModel.findById(restaurant._id);
   const subtotal = round(lines.reduce((sum, line) => sum + line.lineTotal, 0));
@@ -239,6 +248,9 @@ export async function transition(auth: OrganizationAuthContext, id: string, dto:
   assertRestaurant(auth);
   const order = await findInOrganization(auth, id, true);
   if (dto.action === 'expire') throw Errors.forbidden("L'expiration est exécutée automatiquement par le système.");
+  if (dto.action === 'start' && order.paymentStatus !== PaymentStatus.PAID) {
+    throw new AppError(409, 'PAYMENT_REQUIRED_BEFORE_PREPARATION', 'La commande doit être entièrement payée avant de démarrer sa préparation.');
+  }
 
   const rule = resolveTransition(order.status, dto.action, order.channel);
   if (rule.permission) assertAny(auth, [rule.permission]);
@@ -274,31 +286,89 @@ export async function transition(auth: OrganizationAuthContext, id: string, dto:
 
   // Mise a jour conditionnelle : si un collegue a modifie la commande entre-temps, la version
   // ne correspond plus et rien n'est ecrit (pas d'ecrasement silencieux).
-  const updated = await OrderModel.findOneAndUpdate(
-    {
-      _id: order._id,
-      organizationId: auth.organizationId,
-      status: order.status,
-      version: order.version,
-      ...(pickupHandover ? { pickupClaimedAt: null } : {}),
-    },
-    {
-      $set: sets,
-      $push: {
-        events: {
-          fromStatus: order.status,
-          toStatus: rule.to,
-          action: dto.action,
-          actorMembershipId: auth.membershipId,
-          actorRole: auth.role,
-          reason: reason || null,
-          createdAt: at,
-        },
+  const orderFilter = {
+    _id: order._id,
+    organizationId: auth.organizationId,
+    status: order.status,
+    version: order.version,
+    ...(pickupHandover ? { pickupClaimedAt: null } : {}),
+  };
+  const orderUpdate = {
+    $set: sets,
+    $push: {
+      events: {
+        fromStatus: order.status,
+        toStatus: rule.to,
+        action: dto.action,
+        actorMembershipId: auth.membershipId,
+        actorRole: auth.role,
+        reason: reason || null,
+        createdAt: at,
       },
-      $inc: { version: 1 },
     },
-    { returnDocument: 'after' },
-  ).lean<Order>();
+    $inc: { version: 1 },
+  };
+  let updated: Order | null;
+  let stockConsumption: { ingredientLines: number; recipes: number } | undefined;
+  if (dto.action === 'start') {
+    try {
+      const result = await inStockTransaction(async (session) => {
+        let ingredientLines = 0;
+        let recipeCount = 0;
+        for (const [lineIndex, line] of order.lines.entries()) {
+          // Les anciens plats de démonstration n'ont pas de recette liée au stock.
+          if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(line.dishId)) continue;
+          const recipe = await Recipe.findOne({ _id: line.dishId, organizationId: auth.organizationId }).session(session).lean<any>();
+          if (!recipe) {
+            throw Object.assign(new Error(`La recette « ${line.dishNameSnapshot} » n’existe plus. Actualisez le menu avant de démarrer.`), { code: 'ORDER_RECIPE_NOT_FOUND' });
+          }
+          recipeCount += 1;
+          const requiredByStock = new Map<string, { quantity: number; unit: RecipeUnit; itemName: string }>();
+          for (const ingredient of recipe.ingredients ?? []) {
+            const stockItemId = String(ingredient.stockItemId);
+            const unit = String(ingredient.unit) as RecipeUnit;
+            const quantity = toBase(Number(ingredient.quantity) * Number(line.quantity) / Number(recipe.yieldPortions), unit).quantity;
+            const current = requiredByStock.get(stockItemId);
+            requiredByStock.set(stockItemId, {
+              quantity: Math.round(((current?.quantity ?? 0) + quantity) * 1000) / 1000,
+              unit,
+              itemName: current?.itemName ?? recipe.name,
+            });
+          }
+          for (const [stockItemId, requirement] of requiredByStock) {
+            const stock = await getProductionStock(auth.organizationId, stockItemId, session);
+            if (!stock || !compatibleUnit(requirement.unit, stock.baseUnit)) {
+              throw Object.assign(new Error(`Vérifiez l’ingrédient « ${stock?.name ?? requirement.itemName} » de la recette « ${recipe.name} ».`), { code: 'ORDER_RECIPE_INGREDIENT_INVALID' });
+            }
+            await applyStockDelta({
+              organizationId: auth.organizationId,
+              stockItemId,
+              delta: -requirement.quantity,
+              kind: 'PRODUCTION',
+              sourceId: `order:${order._id}:${line._id ?? lineIndex}`,
+              membershipId: auth.membershipId,
+              note: `Commande n° ${order.dailyNumber} · ${recipe.name}`,
+              session,
+            });
+            ingredientLines += 1;
+          }
+        }
+        const changed = await OrderModel.findOneAndUpdate(orderFilter, orderUpdate, { returnDocument: 'after', session }).lean<Order>();
+        if (!changed) throw Object.assign(new Error('La commande a été modifiée ailleurs. Actualisez la liste.'), { code: 'ORDER_VERSION_CONFLICT' });
+        return { order: changed, stockConsumption: { ingredientLines, recipes: recipeCount } };
+      });
+      updated = result.order;
+      stockConsumption = result.stockConsumption;
+    } catch (error) {
+      const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+      if (['STOCK_INSUFFICIENT', 'STOCK_ITEM_NOT_FOUND', 'STOCK_VERSION_CONFLICT', 'ORDER_RECIPE_NOT_FOUND', 'ORDER_RECIPE_INGREDIENT_INVALID', 'ORDER_VERSION_CONFLICT'].includes(code)) {
+        throw new AppError(409, code, error instanceof Error ? error.message : 'Impossible de démarrer la préparation. Vérifiez le stock et la recette.');
+      }
+      throw error;
+    }
+  } else {
+    updated = await OrderModel.findOneAndUpdate(orderFilter, orderUpdate, { returnDocument: 'after' }).lean<Order>();
+  }
   if (!updated) throw versionConflict();
 
   await recordAudit({
@@ -309,7 +379,7 @@ export async function transition(auth: OrganizationAuthContext, id: string, dto:
     details: { from: order.status, to: updated.status, reason: reason || null },
     ip: clientIp(req),
   });
-  return { order: view(updated, true) };
+  return { order: view(updated, true), ...(stockConsumption ? { stockConsumption } : {}) };
 }
 
 export async function recordPayment(auth: OrganizationAuthContext, id: string, dto: RecordPaymentDto, req: NextRequest) {

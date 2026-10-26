@@ -104,6 +104,7 @@ export const ROLE_PERMISSIONS: Record<ActiveRole, readonly Permission[]> = {
     P.STOCK_READ,
     P.STOCK_ADJUST,
     P.MENU_READ,
+    P.MENU_MANAGE,
     P.MENU_SUSPEND,
     P.ORDERS_KITCHEN,
     P.PURCHASE_REQUEST,
@@ -131,7 +132,7 @@ export const ROLE_PERMISSIONS: Record<ActiveRole, readonly Permission[]> = {
  * blanche par role empeche de deleguer, par exemple, la gestion des comptes.
  */
 export const DELEGABLE_PERMISSIONS: Partial<Record<MembershipRole, readonly Permission[]>> = {
-  [MembershipRole.CHEF]: [P.COSTS_VIEW, P.STOCK_MANAGE, P.PURCHASE_APPROVE, P.PURCHASE_RECEIVE],
+  [MembershipRole.CHEF]: [P.COSTS_VIEW, P.STOCK_MANAGE, P.MENU_MANAGE, P.PURCHASE_APPROVE, P.PURCHASE_RECEIVE],
   [MembershipRole.CAISSIER]: [P.PURCHASE_RECEIVE],
 };
 

@@ -14,6 +14,8 @@ export const IngredientSchema = new Schema(
     // Toute table metier porte un organizationId indexe (INTEGRATION.md §3).
     organizationId: { type: String, required: true, maxlength: 36, index: true },
     name: { type: String, required: true, maxlength: 120 },
+    // Identifiant fournisseur facultatif utilisé par la marketplace pour relier les réceptions à cet ingrédient.
+    supplierProductId: { type: String, default: null, maxlength: 36, index: true },
     // Categorie facultative ; une categorie d'un AUTRE restaurant est refusee en service.
     categoryId: { type: String, default: null, maxlength: 36, index: true },
     // Unite de stockage : G, ML ou PIECE. Masse et volume ne sont jamais melanges.
@@ -30,6 +32,7 @@ export const IngredientSchema = new Schema(
   { timestamps: true, collection: 'ingredients', toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );
 IngredientSchema.index({ organizationId: 1, name: 1 }, { unique: true, name: 'uq_ingredient_org_name' });
+IngredientSchema.index({ organizationId: 1, supplierProductId: 1 }, { unique: true, partialFilterExpression: { supplierProductId: { $type: 'string' } }, name: 'uq_ingredient_supplier_product' });
 
 export type Ingredient = InferSchemaType<typeof IngredientSchema>;
 export const IngredientModel: Model<Ingredient> =

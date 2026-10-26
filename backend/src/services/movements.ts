@@ -54,7 +54,8 @@ export async function listMovements(
   auth: OrganizationAuthContext,
   query: { page: number; pageSize: number; ingredientId?: string; type?: MovementType },
 ): Promise<Page<MovementView>> {
-  const filter: Record<string, unknown> = { organizationId: auth.organizationId };
+  // Les anciennes lignes de Production archivées dans cette collection n'ont pas le schéma du journal Stock.
+  const filter: Record<string, unknown> = { organizationId: auth.organizationId, ingredientId: { $exists: true } };
   if (query.ingredientId) filter.ingredientId = query.ingredientId;
   if (query.type) filter.type = query.type;
 
