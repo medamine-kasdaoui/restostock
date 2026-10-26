@@ -264,15 +264,26 @@ page à l'autre. Les classes Tailwind sans préfixe s'appliquent d'abord au tél
 
 | Contenu | Stratégie | Raison |
 |---|---|---|
-| `/api/*` (connexion, comptes, historique…) | **Network Only**, jamais en cache | données sensibles et toujours à jour |
-| Pages HTML | **Network Only**, repli sur `/hors-ligne` | les pages d'administration contiennent des données personnelles |
-| Données de navigation React (RSC) | Network Only | même raison |
+| `/api/auth/*` | **Network Only**, jamais en cache | l'authentification nécessite le serveur |
+| mutations (POST, PUT, PATCH, DELETE) | **Network Only**, synchronisées depuis IndexedDB avec clé d'idempotence | évite les doublons et valide les permissions au serveur |
+| `GET /api/*` privé | **Network First**, cache local limité à 12 h | consultation hors ligne des dernières données chargées |
+| `GET /api/public/menus/:slug` | **Network First**, copie de secours en cache | menu public consultable hors ligne, actualisé dès que le réseau revient |
+| Pages HTML privées et réponses RSC | **Network First**, cache local limité à 12 h | consultation hors ligne des écrans récemment visités |
+| `/m/:slug` (menu public) | **Network First**, dernier menu visité en secours | permet de rouvrir le menu chargé précédemment |
 | `/_next/static/*`, icônes | **Cache First** | fichiers versionnés, jamais périmés |
 | manifest | **Stale-While-Revalidate** | réponse immédiate, mise à jour en arrière-plan |
 
-Hors ligne, l'application s'ouvre, mais chaque page connectée affiche **« Connexion internet
-requise »**. Un bandeau signale la coupure, et les boutons d'envoi sont désactivés avec un
-message clair. **Aucune donnée administrative n'est conservée sur l'appareil.**
+Hors ligne, les écrans de gestion visités récemment affichent leur dernière copie et les formulaires
+compatibles peuvent mettre une mutation en attente dans une file IndexedDB. Les écritures sont
+rejouées une par une avec une clé d'idempotence lorsqu'une session valide retrouve le réseau ; les
+erreurs de validation ou les résultats incertains sont présentés pour vérification, jamais rejoués
+à l'aveugle. Les écrans privés et leurs lectures API sont conservés localement pendant 12 heures
+maximum ; ce cache est supprimé à la déconnexion, au changement de compte/organisation ou après une
+session expirée. Les opérations en attente restent liées au compte et à l'organisation qui les ont
+créées jusqu'à leur synchronisation ou suppression. Les secrets d'authentification ne sont jamais
+mis en attente. Le menu public reste consultable ; son panier est conservé dans `localStorage`, et
+une commande confirmée hors ligne attend dans la file avec ses coordonnées jusqu'à son envoi ou sa
+suppression. Le client voit clairement qu'elle n'a pas encore été reçue par le restaurant.
 
 En développement (`npm run dev`), le Service Worker est désactivé, sinon les fichiers en cache
 masqueraient vos modifications. On peut le forcer avec `NEXT_PUBLIC_ENABLE_SW=true`.
@@ -303,6 +314,7 @@ seule saisie d'inventaire en cours par restaurant — index partiel).
 | `sessions` | empreinte du jeton, affectation active, expiration, révocation, appareil, IP |
 | `login_attempts` | tentatives réussies ou échouées (limitation et tableau de bord) |
 | `audit_logs` | historique (sans référence forcée : une ligne survit à la suppression de sa cible) |
+| `idempotency_records` | clés des opérations rejouées hors ligne ; empêche l'application deux fois d'une mutation après une réponse perdue |
 | `restaurant_settings` | paramètres, un document par restaurant (`_id` = identifiant de l'organisation) |
 | `stock_categories`, `ingredients`, `stock_lots`, `stock_movements`, `stock_alerts`, `inventories`, `inventory_lines`, `ai_scans` | module 2 (inventaire) — voir INTEGRATION.md §4 |
 
@@ -364,9 +376,10 @@ npm run build
   - liste des organisations en tant qu'admin technique.
 - **PWA**, dans Chrome piloté automatiquement par un script, avec la version de production :
   - le Service Worker est actif ;
-  - le cache ne contient que des fichiers statiques, sans aucune entrée `/api`, `/admin` ou `/compte` ;
-  - serveur arrêté : `/admin`, `/admin/utilisateurs` et `/connexion` affichent « Connexion internet requise », sans aucune donnée personnelle ;
-  - `/api` échoue proprement hors ligne ;
+  - les pages et réponses de gestion visitées restent lisibles hors ligne ;
+  - les mutations mises en attente sont synchronisées avec une clé d'idempotence ;
+  - serveur arrêté : les pages privées déjà visitées s'affichent en lecture seule ; une page sans copie montre « Connexion internet requise » ;
+  - l'authentification et les mutations échouent proprement hors ligne ; un GET utilise sa copie locale si elle existe ;
   - en-têtes de sécurité et de cache du `sw.js` présents.
 
 ### Ce qui reste à vérifier

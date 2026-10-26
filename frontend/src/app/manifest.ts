@@ -7,14 +7,13 @@ import type { MetadataRoute } from "next";
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "RestoStock AI — Administration",
+    name: "RestoStock AI — Gestion de restaurant",
     short_name: "RestoStock",
-    description: "Comptes, rôles, historique et paramètres du restaurant.",
+    description: "Gérez le stock, les recettes, les commandes et les finances de votre restaurant.",
     lang: "fr",
-    start_url: "/",
+    start_url: "/accueil",
     scope: "/",
     display: "standalone",
-    orientation: "portrait",
     background_color: "#f8fafc",
     theme_color: "#0f766e",
     icons: [

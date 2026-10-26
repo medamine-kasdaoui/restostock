@@ -62,6 +62,8 @@ export const MODULES: AppModule[] = [
       Permission.PURCHASE_APPROVE,
       Permission.PURCHASE_RECEIVE,
       Permission.SUPPLIER_CATALOG_MANAGE,
+      Permission.SUPPLIER_ORDERS_MANAGE,
+      Permission.SUPPLIER_PAYMENTS_MANAGE,
     ],
   },
   {

@@ -44,7 +44,7 @@ export const ROLES_ASSIGNABLE_BY_PATRON: MembershipRole[] = ["CHEF", "CAISSIER",
 
 /** Delegations proposees selon le role (liste blanche identique au backend). */
 export const DELEGABLE_PERMISSIONS: Partial<Record<MembershipRole, Permission[]>> = {
-  CHEF: [Permission.COSTS_VIEW, Permission.STOCK_MANAGE, Permission.PURCHASE_APPROVE, Permission.PURCHASE_RECEIVE],
+  CHEF: [Permission.COSTS_VIEW, Permission.STOCK_MANAGE, Permission.MENU_MANAGE, Permission.PURCHASE_APPROVE, Permission.PURCHASE_RECEIVE],
   CAISSIER: [Permission.PURCHASE_RECEIVE],
 };
 

@@ -50,6 +50,10 @@ export default async function AccountPage() {
           <ChangePasswordForm />
         </Card>
       </div>
+      <p className="mt-5 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+        Pour le mode hors ligne, les écrans et données consultés peuvent être conservés sur cet appareil pendant 12 heures maximum.
+        Ils sont effacés à la déconnexion ou au changement d&apos;organisation. Les opérations en attente restent liées à votre compte jusqu&apos;à leur synchronisation ou suppression.
+      </p>
     </>
   );
 }
