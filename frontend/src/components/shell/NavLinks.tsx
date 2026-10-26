@@ -105,7 +105,7 @@ export function BottomNav({ items }: { items: NavItem[] }) {
             role="dialog"
             aria-modal="true"
             aria-label="Toutes les rubriques"
-            className="absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-2xl bg-white p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none"
+            className="absolute inset-x-0 bottom-0 max-h-[80dvh] overflow-y-auto rounded-t-2xl bg-white p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none"
           >
             <NavList items={items} pathname={pathname} onNavigate={() => setOpen(false)} />
           </div>

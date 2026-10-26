@@ -7,7 +7,7 @@ import { LinkButton } from "@/components/ui/Button";
 export const metadata: Metadata = { title: "Installer RestoStock" };
 
 export default function InstallationPage() {
-  return <main className="mx-auto min-h-screen max-w-2xl space-y-6 px-4 py-8">
+  return <main className="mx-auto min-h-dvh max-w-2xl space-y-6 px-4 py-8">
     <Logo />
     <div className="space-y-2">
       <h1 className="text-2xl font-bold">RestoStock sur votre appareil</h1>

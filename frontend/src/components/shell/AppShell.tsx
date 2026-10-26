@@ -18,9 +18,11 @@ export function AppShell({ me, children }: { me: MeResponse; children: ReactNode
   const items = navFor(me.user.permissions);
   const context = me.user.organizationName ?? "Plateforme RestoStock";
   return (
-    <div className="min-h-screen lg:flex">
+    // min-h-dvh : hauteur dynamique = la barre d'URL du navigateur mobile est
+    // prise en compte (100vh la depasse et decouche le bas de l'ecran).
+    <div className="min-h-dvh lg:flex">
       <OfflineSyncRuntime userId={me.user.userId} organizationId={me.user.organizationId} />
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white p-4 lg:flex lg:sticky lg:top-0 lg:h-screen">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white p-4 lg:flex lg:sticky lg:top-0 lg:h-dvh">
         <Logo />
         <div className="mt-6 rounded-lg bg-slate-50 p-3">
           <p className="truncate text-sm font-semibold text-slate-900">{context}</p>

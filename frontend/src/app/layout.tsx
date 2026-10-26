@@ -13,6 +13,13 @@ export const metadata: Metadata = {
     icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
     apple: "/icons/apple-touch-icon.png",
   },
+  // iOS : "Ajouter a l'ecran d'accueil" ouvre l'app EN PLEIN ECRAN, sans la
+  // barre Safari (sinon, ca n'a pas l'air d'une application mobile).
+  appleWebApp: {
+    capable: true,
+    title: "RestoStock",
+    statusBarStyle: "default",
+  },
 };
 
 // Next 16 : theme-color se declare dans "viewport" (et non plus dans <head> comme dans le workshop).
