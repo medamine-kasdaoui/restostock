@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { Forbidden, PageHeader } from "@/components/ui/States";
 import { OrderBoard } from "@/components/orders/OrderBoard";
@@ -11,5 +10,13 @@ export default async function Page() {
   const me = await requireMe();
   const mod = moduleById("commandes");
   if (!canAny(me.user, mod.anyOf)) return <Forbidden />;
-  return <><PageHeader title="Commandes" description="Validez les commandes, suivez la cuisine et gérez les retraits ou les livraisons." />{canAny(me.user,["payments.record","analytics.view"]) && <Link href="/finance/clients" className="mb-5 inline-block rounded-lg border border-brand-500 bg-white px-4 py-2 text-sm font-semibold text-brand-800">Paiements clients et suivi financier →</Link>}<OrderBoard user={me.user} /></>;
+  const roleTitles: Record<string, { title: string; description: string }> = {
+    PATRON: { title: "Commandes", description: "Vue complète, affectation des livraisons et suivi de l’équipe." },
+    CAISSIER: { title: "Comptoir", description: "Validez, encaissez et confirmez les retraits. Les livraisons et la cuisine restent séparées." },
+    CHEF: { title: "Cuisine", description: "Préparez les commandes acceptées et signalez les incidents de cuisine." },
+    LIVREUR: { title: "Mes livraisons", description: "Consultez uniquement les commandes qui vous sont affectées." },
+  };
+  const role = me.user.role ?? "";
+  const header = roleTitles[role] ?? roleTitles.PATRON;
+  return <><PageHeader title={header.title} description={header.description} /><OrderBoard user={me.user} /></>;
 }

@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api-client";
+import { clearPrivateOfflineCache } from "@/lib/pwa-cache";
+import { clearOfflineScope } from "@/lib/offline-outbox";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 
@@ -19,6 +21,8 @@ export function LogoutButton({ variant = "ghost", label = "Se déconnecter" }: {
     } catch {
       // Meme en cas d'echec reseau, on quitte l'interface ; la session expirera cote serveur.
     }
+    await clearPrivateOfflineCache();
+    clearOfflineScope();
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- vide la memoire de la page
     window.location.assign("/connexion?deconnecte=1");
   }

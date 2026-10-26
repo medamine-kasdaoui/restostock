@@ -8,7 +8,7 @@ const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: { default: "RestoStock AI", template: "%s · RestoStock AI" },
-  description: "Administration de RestoStock AI : comptes, rôles, historique et paramètres.",
+  description: "Gérez le stock, les recettes, les commandes et les finances de votre restaurant avec RestoStock AI.",
   icons: {
     icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
     apple: "/icons/apple-touch-icon.png",
@@ -20,6 +20,7 @@ export const viewport: Viewport = {
   themeColor: "#0f766e",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 /**

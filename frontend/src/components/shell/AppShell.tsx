@@ -4,6 +4,7 @@ import type { MeResponse } from "@/lib/types";
 import { Logo } from "./Logo";
 import { LogoutButton } from "./LogoutButton";
 import { BottomNav, SideNav } from "./NavLinks";
+import { OfflineSyncRuntime } from "@/components/pwa/OfflineSyncRuntime";
 
 /**
  * App Shell (chapitre 2) : structure fixe (en-tete + navigation) autour d'une
@@ -18,6 +19,7 @@ export function AppShell({ me, children }: { me: MeResponse; children: ReactNode
   const context = me.user.organizationName ?? "Plateforme RestoStock";
   return (
     <div className="min-h-screen lg:flex">
+      <OfflineSyncRuntime userId={me.user.userId} organizationId={me.user.organizationId} />
       <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white p-4 lg:flex lg:sticky lg:top-0 lg:h-screen">
         <Logo />
         <div className="mt-6 rounded-lg bg-slate-50 p-3">

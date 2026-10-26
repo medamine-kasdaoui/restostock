@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, ApiError } from "@/lib/api-client";
 import type { MeResponse, MembershipSummary } from "@/lib/types";
 import { ORGANIZATION_TYPE_LABELS } from "@/lib/labels";
+import { clearPrivateOfflineCache } from "@/lib/pwa-cache";
 import { Spinner } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Alert } from "../ui/States";
@@ -18,6 +19,7 @@ export function OrganizationPicker({ memberships, current }: { memberships: Memb
     setError(null);
     try {
       const me = await api<MeResponse>("/auth/select-organization", { method: "POST", body: { membershipId } });
+      await clearPrivateOfflineCache();
       // Rechargement complet : toutes les pages repartent avec le nouveau contexte.
       window.location.assign(me.needsOrganizationChoice ? "/choisir-organisation" : "/accueil");
     } catch (err) {

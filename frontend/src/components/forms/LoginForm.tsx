@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { clearPrivateOfflineCache } from "@/lib/pwa-cache";
 import { api, ApiError, OFFLINE_MESSAGE } from "@/lib/api-client";
 import type { MeResponse } from "@/lib/types";
 import { Button } from "../ui/Button";
@@ -43,6 +44,7 @@ export function LoginForm() {
     setLoading(true);
     try {
       const me = await api<MeResponse>("/auth/login", { method: "POST", body: { email: email.trim(), password } });
+      await clearPrivateOfflineCache();
       router.replace(nextPage(me));
       router.refresh();
     } catch (err) {

@@ -10,7 +10,7 @@ export function OfflineBanner() {
   return (
     <div role="status" className="sticky top-0 z-50 flex items-center justify-center gap-2 bg-amber-100 px-4 py-2 text-center text-sm font-medium text-amber-950">
       <Icon name="offline" className="h-4 w-4 shrink-0" />
-      Vous êtes hors ligne. Connexion, comptes et paramètres nécessitent le réseau : aucune donnée n&apos;est conservée sur cet appareil.
+      Mode hors ligne : les écrans consultés restent accessibles ; les changements compatibles sont gardés localement et synchronisés au retour du réseau.
     </div>
   );
 }

@@ -15,9 +15,10 @@ export default function OfflinePage() {
       <div className="max-w-md space-y-2">
         <h1 className="text-xl font-bold">Connexion internet requise</h1>
         <p className="text-slate-600">
-          Cette page n&apos;est pas disponible hors ligne. La connexion, les comptes, l&apos;historique et les paramètres
-          sont toujours lus en direct sur le serveur, pour des raisons de sécurité et de fiabilité.
+          Cette page n&apos;a pas encore été consultée sur cet appareil, ou sa copie hors ligne a expiré. Les écrans déjà
+          ouverts récemment restent disponibles en lecture seule pendant 12 heures.
         </p>
+        <p className="text-slate-600">Les opérations compatibles déjà préparées restent dans la file locale et seront synchronisées après reconnexion. La connexion au compte nécessite le réseau.</p>
         <p className="text-slate-600">Vérifiez votre réseau, puis réessayez.</p>
       </div>
       {/* Lien classique (pas next/link) : rechargement complet, qui repasse par le reseau. */}
