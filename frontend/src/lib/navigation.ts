@@ -23,6 +23,7 @@ export const NAV_ITEMS: NavItem[] = [
   ...MODULES.map((m) => ({ href: m.href, label: m.title, icon: m.icon, group: "modules" as const, anyOf: m.anyOf })),
   { href: "/admin", label: "Tableau de bord", icon: "dashboard", group: "administration", anyOf: [Permission.DASHBOARD_VIEW] },
   { href: "/admin/utilisateurs", label: "Utilisateurs", icon: "users", group: "administration", anyOf: [Permission.USERS_READ] },
+  { href: "/admin/inscriptions", label: "Inscriptions", icon: "users", group: "administration", anyOf: [Permission.ORGANIZATIONS_MANAGE] },
   { href: "/admin/organisations", label: "Organisations", icon: "building", group: "administration", anyOf: [Permission.ORGANIZATIONS_MANAGE] },
   { href: "/admin/historique", label: "Historique", icon: "history", group: "administration", anyOf: [Permission.AUDIT_READ] },
   { href: "/admin/parametres", label: "Paramètres", icon: "settings", group: "administration", anyOf: [Permission.SETTINGS_UPDATE] },

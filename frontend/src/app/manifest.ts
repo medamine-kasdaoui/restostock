@@ -7,6 +7,7 @@ import type { MetadataRoute } from "next";
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     name: "RestoStock AI — Gestion de restaurant",
     short_name: "RestoStock",
     description: "Gérez le stock, les recettes, les commandes et les finances de votre restaurant.",

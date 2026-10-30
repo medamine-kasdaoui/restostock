@@ -1,3 +1,4 @@
+import { RegistrationNotification } from "@/components/onboarding/RegistrationNotification";
 import type { ReactNode } from "react";
 import { navFor } from "@/lib/navigation";
 import type { MeResponse } from "@/lib/types";
@@ -30,6 +31,7 @@ export function AppShell({ me, children }: { me: MeResponse; children: ReactNode
             {me.user.firstName} {me.user.lastName} · {me.user.roleLabel}
           </p>
         </div>
+        {me.user.isPlatformAdmin && <div className="mt-4"><RegistrationNotification /></div>}
         <div className="mt-4 -mx-1 flex-1 overflow-y-auto px-1">
           <SideNav items={items} />
         </div>
@@ -43,6 +45,7 @@ export function AppShell({ me, children }: { me: MeResponse; children: ReactNode
             <p className="truncate text-sm font-semibold text-slate-900">{context}</p>
             <p className="truncate text-xs text-slate-600">{me.user.roleLabel}</p>
           </div>
+          {me.user.isPlatformAdmin && <RegistrationNotification />}
         </header>
         {/* pb-24 : laisse la place a la barre du bas sur telephone. */}
         <main id="contenu" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-8">

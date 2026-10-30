@@ -67,7 +67,9 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) {
     if (request.method === "GET" && /^\/api\/public\/menus\/[^/]+$/.test(url.pathname)) {
       event.respondWith(networkFirst(request, PUBLIC_MENU_CACHE));
-    } else if (request.method === "GET" && !url.pathname.startsWith("/api/auth/") && !url.pathname.startsWith("/api/public/")) {
+    } else if (request.method === "GET" && !url.pathname.startsWith("/api/auth/") && !url.pathname.startsWith("/api/public/")
+      // Inscriptions et leurs e-mails (apercu dechiffre en mode demo) : jamais de copie locale.
+      && !url.pathname.startsWith("/api/registration")) {
       event.respondWith(networkFirst(request, PRIVATE_CACHE, false, true));
     }
     return; // mutations et routes d'identité restent réseau uniquement.

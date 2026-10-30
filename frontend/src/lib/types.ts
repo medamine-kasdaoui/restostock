@@ -1,7 +1,7 @@
 import type { MembershipRole } from "./permissions";
 
 export type OrganizationType = "RESTAURANT" | "SUPPLIER";
-export type OrganizationStatus = "PENDING" | "ACTIVE" | "SUSPENDED";
+export type OrganizationStatus = "PENDING" | "ACTIVE" | "SUSPENDED" | "REJECTED";
 export type MembershipStatus = "ACTIVE" | "SUSPENDED";
 
 /** Donnees de la personne connectee (reponse de GET /api/auth/me). */

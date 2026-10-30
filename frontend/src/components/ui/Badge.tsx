@@ -27,6 +27,6 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
 export function statusTone(status: string): Tone {
   if (status === "ACTIVE") return "success";
   if (status === "PENDING") return "warning";
-  if (status === "SUSPENDED") return "danger";
+  if (status === "SUSPENDED" || status === "REJECTED") return "danger";
   return "neutral";
 }

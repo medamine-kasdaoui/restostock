@@ -9,7 +9,9 @@ const nextConfig: NextConfig = {
   // est simplement recalculee a chaque requete, ce qui est le comportement
   // attendu pour des pages d'administration (jamais de donnees en cache).
   cacheComponents: false,
+  allowedDevOrigins: (process.env.DEV_ALLOWED_ORIGINS ?? "").split(",").map(host => host.trim()).filter(Boolean),
   turbopack: {
+    root: process.cwd(),
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
@@ -18,6 +20,7 @@ const nextConfig: NextConfig = {
     },
   },
   poweredByHeader: false,
+  logging: { incomingRequests: { ignore: [/\/paiement-demo\//, /\/api\/public\/demo-payments\//, /\/reinitialiser-mot-de-passe\//, /\/api\/public\/password-resets\//] } },
 
   // Le navigateur appelle /api/... sur Next.js, qui relaie vers le backend Next.js.
   // Avantage : meme origine, donc cookie de session httpOnly sans CORS.
@@ -35,6 +38,13 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
       },
+      ...["/reinitialiser-mot-de-passe/:token", "/paiement-demo/:token", "/admin/inscriptions"].map(source => ({
+        source,
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      })),
       {
         // Le Service Worker ne doit jamais etre mis en cache par le navigateur,
         // sinon une correction mettrait des jours a arriver chez les utilisateurs.
