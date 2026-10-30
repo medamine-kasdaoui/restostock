@@ -1,0 +1,23 @@
+"use client";
+import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { api, ApiError } from "@/lib/api-client";
+import { Button, buttonClass } from "@/components/ui/Button";
+import { Field, fieldA11y, inputClass } from "@/components/ui/Field";
+import { Alert } from "@/components/ui/States";
+import { Icon } from "@/components/ui/Icon";
+
+export function RegistrationForm() {
+  const [values,setValues]=useState({type:'RESTAURANT',organizationName:'',firstName:'',lastName:'',email:'',phone:'',address:'',activity:''});
+  const [errors,setErrors]=useState<Record<string,string>>({});const [message,setMessage]=useState('');const [done,setDone]=useState(false);const [busy,setBusy]=useState(false);
+  async function submit(e:FormEvent){e.preventDefault();setBusy(true);setMessage('');setErrors({});try{await api('/public/registrations',{method:'POST',body:values});setDone(true);}catch(e){if(e instanceof ApiError){setMessage(e.message);setErrors(e.fields);}else setMessage('Impossible d’envoyer votre demande.');}finally{setBusy(false);}}
+  if(done)return <section className="rounded-xl border border-brand-200 bg-white p-6 text-center sm:p-10"><span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-brand-50 text-brand-700"><Icon name="check" className="h-7 w-7" /></span><h2 className="text-xl font-semibold">Votre demande est envoyée</h2><p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-slate-600">Le super administrateur va examiner votre inscription. La décision sera envoyée à <strong className="break-all">{values.email}</strong>.</p><p className="mt-3 text-sm text-slate-600">Si votre demande est acceptée, vous recevrez un lien de paiement démo, puis vos identifiants après validation.</p><Link href="/connexion" className={buttonClass('secondary','mt-6')}>Retour à la connexion</Link></section>;
+  const field=(key:keyof typeof values,label:string,type='text',hint?:string)=> <Field key={key} id={key} label={label} error={errors[key]} hint={hint} required={key!=='activity'||values.type==='SUPPLIER'}><input {...fieldA11y(key,errors[key],hint?'hint':undefined)} type={type} className={inputClass} autoComplete={key==='email'?'email':key==='phone'?'tel':key==='firstName'?'given-name':key==='lastName'?'family-name':key==='address'?'street-address':'organization'} value={values[key]} onChange={e=>setValues({...values,[key]:e.target.value})} maxLength={key==='address'?255:key==='email'?160:key==='phone'?25:key==='organizationName'||key==='activity'?120:80} /></Field>;
+  return <form onSubmit={submit} noValidate className="space-y-6 rounded-xl border border-slate-200 bg-white p-5 sm:p-8">
+    {message&&<Alert tone="error">{message}</Alert>}
+    <fieldset><legend className="mb-3 text-sm font-semibold">Je souhaite inscrire</legend><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{[['RESTAURANT','Mon restaurant','building'],['SUPPLIER','Mon activité fournisseur','store']].map(([value,label,icon])=><label key={value} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm font-medium ${values.type===value?'border-brand-600 bg-brand-50 text-brand-900':'border-slate-200 text-slate-700'}`}><input type="radio" name="type" value={value} checked={values.type===value} onChange={()=>setValues({...values,type:value})} className="h-4 w-4 accent-brand-700" /><Icon name={icon as 'building'|'store'} className="h-5 w-5" />{label}</label>)}</div>{errors.type&&<p role="alert" className="mt-2 text-sm text-red-700">{errors.type}</p>}</fieldset>
+    <fieldset className="space-y-4"><legend className="mb-4 text-base font-semibold">Votre organisation</legend>{field('organizationName',values.type==='RESTAURANT'?'Nom du restaurant':'Nom commercial')}{values.type==='SUPPLIER'&&field('activity','Activité','text','Exemple : boucherie, fromagerie, maraîchage.')}{field('address','Adresse professionnelle')}</fieldset>
+    <fieldset><legend className="mb-4 text-base font-semibold">Vous êtes le responsable</legend><div className="grid gap-4 sm:grid-cols-2">{field('firstName','Prénom')}{field('lastName','Nom')}{field('email','Votre e-mail personnel','email','La décision et vos accès seront envoyés ici.')}{field('phone','Téléphone','tel')}</div></fieldset>
+    <div className="border-t border-slate-100 pt-5"><p className="mb-4 text-xs leading-relaxed text-slate-600">Votre demande sera examinée avant toute activation. Le paiement proposé pour cette démonstration ne débite aucun montant.</p><Button type="submit" loading={busy} className="w-full sm:w-auto">Envoyer ma demande<Icon name="chevron" className="h-4 w-4" /></Button></div>
+  </form>;
+}

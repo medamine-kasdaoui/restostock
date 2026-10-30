@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -98,6 +99,8 @@ export function LoginForm() {
           </button>
         </div>
       </Field>
+
+      <div className="flex justify-end"><Link href="/mot-de-passe-oublie" className="inline-flex min-h-11 items-center rounded-lg px-1 text-sm font-semibold text-brand-700 hover:underline">Mot de passe oublié ?</Link></div>
 
       <Button type="submit" loading={loading} disabled={!online} className="w-full">
         Se connecter

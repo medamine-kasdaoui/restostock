@@ -22,6 +22,7 @@ export const MEMBERSHIP_STATUS_LABELS: Record<string, string> = {
 };
 
 export const ORGANIZATION_STATUS_LABELS: Record<string, string> = {
+  REJECTED: "Refusée",
   PENDING: "En attente",
   ACTIVE: "Active",
   SUSPENDED: "Suspendue",
@@ -37,6 +38,12 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   AUTH_LOGOUT: "Déconnexion",
   AUTH_PASSWORD_CHANGED: "Mot de passe modifié",
   AUTH_ORGANIZATION_SELECTED: "Organisation choisie",
+  USER_REMOVED: "Employé retiré du restaurant",
+  REGISTRATION_APPROVED: "Inscription acceptée",
+  REGISTRATION_REJECTED: "Inscription refusée",
+  ONBOARDING_DEMO_PAYMENT_CONFIRMED: "Paiement démo et activation",
+  PASSWORD_RESET_COMPLETED: "Mot de passe réinitialisé",
+  ORGANIZATION_REJECTED: "Fournisseur refusé",
   USER_CREATED: "Compte créé",
   USER_UPDATED: "Compte modifié",
   USER_ROLE_CHANGED: "Rôle ou délégations modifiés",

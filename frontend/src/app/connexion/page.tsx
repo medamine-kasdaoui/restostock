@@ -22,14 +22,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/connexion"
         {deconnecte && <Alert tone="success">Vous êtes déconnecté.</Alert>}
         <LoginForm />
         <p className="border-t border-slate-200 pt-4 text-center text-sm text-slate-600">
-          Vous êtes fournisseur ?{" "}
-          <Link href="/inscription-fournisseur" className="font-semibold text-brand-700 hover:underline">
-            Créer un compte fournisseur
-          </Link>
-        </p>
-        <p className="text-center text-sm text-slate-600">
-          <Link href="/installation" className="font-semibold text-brand-700 hover:underline">
-            Installer RestoStock sur cet appareil
+          Vous êtes restaurateur ou fournisseur ?{" "}
+          <Link href="/inscription" className="inline-flex min-h-11 items-center font-semibold text-brand-700 underline">
+            Créer mon espace
           </Link>
         </p>
       </div>

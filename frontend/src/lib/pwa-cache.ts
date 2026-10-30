@@ -2,7 +2,13 @@
 export async function clearPrivateOfflineCache(): Promise<void> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
   try {
-    const registration = await navigator.serviceWorker.ready;
+    // `ready` ne se resout JAMAIS tant qu'aucun Service Worker n'est enregistre (cas de `npm run dev`) :
+    // sans ce delai, la deconnexion restait bloquee sur le chargement.
+    const registration = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 1000)),
+    ]);
+    if (!registration) return;
     const worker = navigator.serviceWorker.controller ?? registration.active;
     if (!worker) return;
 

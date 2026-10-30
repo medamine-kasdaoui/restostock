@@ -43,6 +43,7 @@ export default async function OrganizationsPage({ searchParams }: PageProps<"/ad
         <select id="status" name="status" defaultValue={filters.status ?? ""} className={inputClass}>
           <option value="">Tous les statuts</option>
           <option value="PENDING">En attente</option>
+          <option value="REJECTED">Refusées</option>
           <option value="ACTIVE">Actives</option>
           <option value="SUSPENDED">Suspendues</option>
         </select>
