@@ -5,6 +5,7 @@ import { OrganizationType } from '../lib/permissions';
 export const OrganizationStatus = {
   /** Fournisseur cree mais pas encore valide par l'admin technique (B2B-01). */
   PENDING: 'PENDING',
+  REJECTED: 'REJECTED',
   ACTIVE: 'ACTIVE',
   SUSPENDED: 'SUSPENDED',
 } as const;

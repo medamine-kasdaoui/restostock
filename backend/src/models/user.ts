@@ -25,6 +25,10 @@ export const UserSchema = new Schema(
     isActive: { type: Boolean, default: true },
     // Vrai quand le mot de passe a ete choisi par quelqu'un d'autre (creation de compte).
     mustChangePassword: { type: Boolean, default: false },
+    authVersion: { type: Number, default: 0 },
+    registrationId: { type: String, default: null },
+    passwordResetTokenHash: { type: String, select: false },
+    passwordResetExpiresAt: { type: Date, select: false },
     lastLoginAt: { type: Date, default: null },
   },
   { timestamps: true, collection: 'users', toJSON: { virtuals: true }, toObject: { virtuals: true } },

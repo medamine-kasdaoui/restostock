@@ -10,6 +10,7 @@ import { Schema, model, models, type InferSchemaType, type Model } from 'mongoos
 export const SessionSchema = new Schema(
   {
     _id: { type: String, default: () => randomUUID() },
+    authVersion: { type: Number, default: 0 },
     tokenHash: { type: String, required: true, maxlength: 64, unique: true },
     userId: { type: String, required: true, maxlength: 36, index: true },
     // Organisation active ("contexte actif explicite"). Null pour l'admin technique ou avant le choix.
