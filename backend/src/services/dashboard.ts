@@ -33,7 +33,7 @@ async function organization(auth: OrganizationAuthContext) {
   const byRoleStatus = await MembershipModel.aggregate<{
     _id: { role: MembershipRole; status: MembershipStatus };
     n: number;
-  }>([{ $match: { organizationId: org } }, { $group: { _id: { role: '$role', status: '$status' }, n: { $sum: 1 } } }]);
+  }>([{ $match: { organizationId: org, archivedAt: null } }, { $group: { _id: { role: '$role', status: '$status' }, n: { $sum: 1 } } }]);
 
   const byRole: Partial<Record<MembershipRole, number>> = {};
   let active = 0;
@@ -48,13 +48,13 @@ async function organization(auth: OrganizationAuthContext) {
 
   // Comptes actifs de CE restaurant qui doivent encore changer leur mot de passe.
   const activeUserIds = (
-    await MembershipModel.find({ organizationId: org, status: MembershipStatus.ACTIVE }, { userId: 1 }).lean()
+    await MembershipModel.find({ organizationId: org, status: MembershipStatus.ACTIVE, archivedAt: null }, { userId: 1 }).lean()
   ).map((m) => m.userId);
   const pendingPasswordChange = activeUserIds.length
     ? await UserModel.countDocuments({ _id: { $in: activeUserIds }, mustChangePassword: true })
     : 0;
 
-  const membershipIds = await MembershipModel.distinct('_id', { organizationId: org });
+  const membershipIds = await MembershipModel.distinct('_id', { organizationId: org, archivedAt: null });
   const activeSessions = await SessionModel.countDocuments({
     membershipId: { $in: membershipIds },
     revokedAt: null,
@@ -98,7 +98,7 @@ async function platform() {
     { $group: { _id: { type: '$type', status: '$status' }, n: { $sum: 1 } } },
   ]);
 
-  const empty = () => ({ PENDING: 0, ACTIVE: 0, SUSPENDED: 0 }) as Record<OrganizationStatus, number>;
+  const empty = () => ({ PENDING: 0, ACTIVE: 0, SUSPENDED: 0, REJECTED: 0 }) as Record<OrganizationStatus, number>;
   const organizations = { [OrganizationType.RESTAURANT]: empty(), [OrganizationType.SUPPLIER]: empty() };
   for (const r of rows) organizations[r._id.type][r._id.status] = r.n;
 
@@ -116,6 +116,7 @@ async function platform() {
 
   const activeOwners = await MembershipModel.countDocuments({
     status: MembershipStatus.ACTIVE,
+    archivedAt: null,
     role: { $in: [MembershipRole.PATRON, MembershipRole.FOURNISSEUR] },
   });
 

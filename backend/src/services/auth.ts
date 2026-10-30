@@ -21,6 +21,7 @@ import {
 import { withTransaction } from './transaction';
 import { MembershipModel, MembershipStatus, type Membership } from '../models/membership';
 import { OrganizationModel, OrganizationStatus, type Organization } from '../models/organization';
+import { RegistrationModel } from '../models/registration';
 import { RestaurantSettingsModel } from '../models/restaurant-settings';
 import { UserModel } from '../models/user';
 
@@ -106,6 +107,9 @@ export async function login(
 
   // Le message precis n'est donne qu'apres un mot de passe correct.
   if (!user.isActive) throw Errors.accessSuspended();
+  if (user.registrationId && !(await RegistrationModel.exists({ _id: user.registrationId, status: 'ACTIVE' }))) {
+    throw new AppError(403, 'ONBOARDING_REQUIRED', "Votre inscription n'est pas encore activée.");
+  }
 
   let membershipId: string | null = null;
   if (!user.isPlatformAdmin) {
@@ -125,7 +129,7 @@ export async function login(
     if (usable.length === 1) membershipId = usable[0].membership._id;
   }
 
-  const { token } = await createSession(user._id, membershipId, req);
+  const { token } = await createSession(user._id, membershipId, req, user.authVersion ?? 0);
   await UserModel.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
 
   const auth = await resolveSession(token);
@@ -199,11 +203,16 @@ export async function changePassword(
   const newHash = await hashPassword(dto.newPassword);
   // Une seule transaction : nouveau mot de passe + fermeture des autres sessions + historique.
   return withTransaction(async (session) => {
-    await UserModel.updateOne(
-      { _id: auth.userId },
-      { $set: { passwordHash: newHash, mustChangePassword: false } },
+    // Condition sur l'ancien hash : n'ecrase pas une recuperation simultanee ; invalide aussi les liens de recuperation en cours.
+    const changed = await UserModel.updateOne(
+      { _id: auth.userId, passwordHash: user.passwordHash },
+      {
+        $set: { passwordHash: newHash, mustChangePassword: false },
+        $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 },
+      },
       { session },
     );
+    if (!changed.modifiedCount) throw Errors.unauthenticated();
     const revokedSessions = await revokeAllForUser(auth.userId, auth.sessionId, session);
     await recordAudit(
       {

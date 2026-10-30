@@ -7,21 +7,27 @@
     "dev": "next dev -p 4200",
     "build": "next build",
     "start": "next start -p 4200",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts && node --test tests/finance-core.test.mjs",
+    "mail:recovery": "tsx scripts/process-password-recovery.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "mongoose": "^9.11.2",
-    "next": "16.4.0",
+    "next": "16.4.3",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "reflect-metadata": "^0.2.2"
+    "reflect-metadata": "^0.2.2",
+    "nodemailer": "^10.2.1",
+    "dotenv": "^18.0.7"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
-    "typescript": "^5"
+    "typescript": "^5",
+    "@types/nodemailer": "^8.0.2",
+    "tsx": "^4.23.15"
   }
 }

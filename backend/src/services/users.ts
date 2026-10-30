@@ -78,7 +78,7 @@ const patronCanManage = (role: MembershipRole) => ROLES_ASSIGNABLE_BY_PATRON.inc
  * Port fidele de backend/src/users/users.service.ts.
  */
 export async function listUsers(auth: OrganizationAuthContext, query: UsersQueryDto): Promise<Page<EmployeeView>> {
-  const filter: Record<string, unknown> = { organizationId: auth.organizationId };
+  const filter: Record<string, unknown> = { organizationId: auth.organizationId, archivedAt: null };
   if (query.role) filter.role = query.role;
   if (query.status) filter.status = query.status;
 
@@ -108,7 +108,7 @@ export async function listUsers(auth: OrganizationAuthContext, query: UsersQuery
 export async function getUser(auth: OrganizationAuthContext, membershipId: string) {
   const row = await findInOrganization(undefined, auth, membershipId);
   const activeSessions = await countActiveForMembership(row.membership._id);
-  return { ...toEmployeeView(row, auth, true), activeSessions };
+  return { ...toEmployeeView(row, auth, patronCanManage(row.membership.role as MembershipRole)), activeSessions };
 }
 
 export async function createUser(auth: OrganizationAuthContext, dto: CreateEmployeeDto, req: NextRequest): Promise<EmployeeView> {
@@ -246,6 +246,31 @@ export async function revokeUserSessions(auth: OrganizationAuthContext, membersh
   });
 }
 
+/** Retire l'affectation de ce restaurant sans supprimer le compte partage ni son historique. */
+export async function archiveUser(auth: OrganizationAuthContext, membershipId: string, req: NextRequest): Promise<void> {
+  await withTransaction(async (session) => {
+    const row = await findManageable(session, auth, membershipId);
+    const result = await MembershipModel.updateOne(
+      { _id: row.membership._id, organizationId: auth.organizationId, archivedAt: null },
+      { $set: { archivedAt: new Date(), status: MembershipStatus.SUSPENDED } },
+      { session },
+    );
+    if (!result.modifiedCount) throw Errors.notFound('Compte déjà retiré de votre organisation.');
+    const closed = await revokeAllForMembership(row.membership._id, session);
+    await recordAudit(
+      {
+        auth,
+        organizationId: auth.organizationId,
+        action: AuditAction.USER_REMOVED,
+        target: targetOf(row),
+        details: { membershipId: row.membership._id, sessionsClosed: closed },
+        ip: clientIp(req),
+      },
+      session,
+    );
+  });
+}
+
 /** Protection contre l'attribution non autorisee du role administrateur. */
 function assertAssignable(role: MembershipRole) {
   if (role === MembershipRole.PATRON) {
@@ -272,7 +297,7 @@ async function findInOrganization(
   auth: OrganizationAuthContext,
   membershipId: string,
 ): Promise<EmployeeRow> {
-  const membership = await MembershipModel.findOne({ _id: membershipId, organizationId: auth.organizationId }).session(
+  const membership = await MembershipModel.findOne({ _id: membershipId, organizationId: auth.organizationId, archivedAt: null }).session(
     session ?? null,
   );
   // Filtre par organisation : un id d'un autre restaurant donne "introuvable", pas "interdit",

@@ -5,6 +5,7 @@ import { clientIp, userAgent } from '../lib/request-info';
 import { loadEnv } from '../lib/env';
 import { MembershipModel, MembershipStatus } from '../models/membership';
 import { OrganizationModel } from '../models/organization';
+import { RegistrationModel } from '../models/registration';
 import { SessionModel } from '../models/session';
 import { UserModel } from '../models/user';
 import { PLATFORM_ADMIN_ROLE, resolvePermissions } from '../lib/permissions';
@@ -26,7 +27,12 @@ export function readToken(req: NextRequest): string | null {
 }
 
 /** Cree une session et renvoie le jeton EN CLAIR (il ne sera plus jamais lisible ensuite). */
-export async function createSession(userId: string, membershipId: string | null, req: NextRequest): Promise<{ token: string }> {
+export async function createSession(
+  userId: string,
+  membershipId: string | null,
+  req: NextRequest,
+  authVersion = 0,
+): Promise<{ token: string }> {
   const token = randomBytes(32).toString('base64url');
   const now = new Date();
   const env = loadEnv();
@@ -35,6 +41,7 @@ export async function createSession(userId: string, membershipId: string | null,
       tokenHash: hashToken(token),
       userId,
       membershipId,
+      authVersion,
       expiresAt: new Date(now.getTime() + env.session.ttlHours * 3600_000),
       lastSeenAt: now,
       revokedAt: null,
@@ -59,6 +66,10 @@ export async function resolveSession(token: string): Promise<ResolvedSession> {
   const user = await UserModel.findById(session.userId);
   if (!user) return null;
   if (!user.isActive) return 'suspended';
+  // Mot de passe reinitialise depuis l'ouverture de cette session : elle ne vaut plus rien.
+  if ((session.authVersion ?? 0) !== (user.authVersion ?? 0)) return null;
+  // Compte issu d'une inscription publique : actif seulement une fois l'inscription terminee.
+  if (user.registrationId && !(await RegistrationModel.exists({ _id: user.registrationId, status: 'ACTIVE' }))) return 'suspended';
 
   if (Date.now() - session.lastSeenAt.getTime() > TOUCH_INTERVAL_MS) {
     // Mise a jour espacee : inutile d'ecrire en base a chaque requete.

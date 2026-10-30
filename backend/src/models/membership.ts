@@ -22,6 +22,7 @@ export const MembershipSchema = new Schema(
     role: { type: String, enum: Object.values(MembershipRole), required: true },
     // Permissions deleguees en plus du role (liste blanche dans permissions.ts).
     delegations: { type: [String], default: [] },
+    archivedAt: { type: Date, default: null },
     status: { type: String, enum: Object.values(MembershipStatus), default: MembershipStatus.ACTIVE },
   },
   { timestamps: true, collection: 'memberships', toJSON: { virtuals: true }, toObject: { virtuals: true } },
