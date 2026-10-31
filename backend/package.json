@@ -9,7 +9,10 @@
     "start": "next start -p 4200",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts && node --test tests/finance-core.test.mjs",
-    "mail:recovery": "tsx scripts/process-password-recovery.ts"
+    "mail:recovery": "tsx scripts/process-password-recovery.ts",
+    "seed:all": "tsx scripts/seed-all.ts",
+    "seed:marketplace": "tsx scripts/seed-marketplace-demo.ts",
+    "seed:food": "tsx scripts/seed-food-demo.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
