@@ -8,29 +8,31 @@
     "build": "next build",
     "start": "next start -p 4200",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts && node --test tests/finance-core.test.mjs",
+    "test": "tsx --test tests/*.test.ts && node --test tests/finance-core.test.mjs tests/finance-health.test.mjs",
     "mail:recovery": "tsx scripts/process-password-recovery.ts",
     "seed:all": "tsx scripts/seed-all.ts",
     "seed:marketplace": "tsx scripts/seed-marketplace-demo.ts",
-    "seed:food": "tsx scripts/seed-food-demo.ts"
+    "seed:food": "tsx scripts/seed-food-demo.ts",
+    "dev:local": "node scripts/start-local.cjs",
+    "db:seed:demo": "node scripts/seed-demo.cjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "dotenv": "^18.0.7",
     "mongoose": "^9.11.2",
     "next": "16.4.3",
+    "nodemailer": "^10.2.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "reflect-metadata": "^0.2.2",
-    "nodemailer": "^10.2.1",
-    "dotenv": "^18.0.7"
+    "reflect-metadata": "^0.2.2"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "@types/react": "^19.0.0",
-    "typescript": "^5",
     "@types/nodemailer": "^8.0.2",
-    "tsx": "^4.23.15"
+    "@types/react": "^19.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5"
   }
 }
