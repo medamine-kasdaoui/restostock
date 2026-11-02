@@ -47,3 +47,5 @@ next-env.d.ts
 # Configuration des editeurs
 .idea/
 .vscode/
+
+.local-logs/

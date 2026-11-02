@@ -140,17 +140,18 @@ npm start
 
 ### Comptes de démonstration
 
-Ce sont des données fictives. Le mot de passe de tous ces comptes est la valeur `SEED_PASSWORD` de `backend/.env`.
+Ce sont des données fictives. Le mot de passe de tous ces comptes est la valeur `SEED_PASSWORD` de `backend/.env` (dans l'image ci-jointe : `RestoStock2026`).
 
-| E-mail | Rôle | Organisation |
-|---|---|---|
-| admin@restostock.test | Administrateur technique | (plateforme) |
-| patron@restostock.test | Patron | Le Jasmin (restaurant) |
-| chef@restostock.test | Chef (délégation : réception des achats) | Le Jasmin |
-| caissier@restostock.test | Caissier | Le Jasmin |
-| livreur@restostock.test | Livreur | Le Jasmin |
-| fournisseur@restostock.test | Fournisseur | Fromagerie du Cap Bon (active) |
-| boucher@restostock.test | Fournisseur | Boucherie El Amen (**en attente** : connexion refusée tant que l'admin ne l'a pas activée) |
+| E-mail | Mot de passe | Rôle | Organisation |
+|---|---|---|---|
+| admin@restostock.test | RestoStock2026 | Administrateur technique | (plateforme) |
+| patron@restostock.test | RestoStock2026 | Patron | Le Jasmin (restaurant) |
+| chef@restostock.test | RestoStock2026 | Chef (délégation : réception des achats) | Le Jasmin |
+| caissier@restostock.test | RestoStock2026 | Caissier | Le Jasmin |
+| livreur@restostock.test | RestoStock2026 | Livreur | Le Jasmin |
+| fournisseur@restostock.test | RestoStock2026 | Fournisseur | Fromagerie du Cap Bon (active) |
+| marche@restostock.test | RestoStock2026 | Fournisseur grossiste | — |
+| boucher@restostock.test | RestoStock2026 | Fournisseur | Boucherie El Amen (**en attente** : connexion refusée tant que l'admin ne l'a pas activée) |
 
 **Repartir d'une base vide** : supprimer la base `restostock` dans phpMyAdmin, la recréer
 (étape 2), puis lancer `npm run db:seed` dans `backend/`.

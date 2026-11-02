@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api-client";
+import type { HealthExplanation } from "@/lib/finance-health";
+import { AiExplanation } from "./AiExplanation";
 
 type TaxReport = {
   currency: string;
@@ -21,6 +23,28 @@ export function TaxWorkspace({ canManage }: { canManage: boolean }) {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
+  const [analysis, setAnalysis] = useState<HealthExplanation | null>(null);
+  const [analysing, setAnalysing] = useState(false);
+  const analysisVersion = useRef(0);
+
+  // Analyse IA automatique a chaque nouveau rapport (periode ou taux modifies).
+  async function analyse(period: number) {
+    const version = ++analysisVersion.current;
+    setAnalysing(true);
+    try {
+      const next = await api<HealthExplanation>("/finance/taxes/explain", { method: "POST", body: { days: period } });
+      if (version === analysisVersion.current) setAnalysis(next);
+    } catch {
+      if (version === analysisVersion.current) setAnalysis(null);
+    } finally {
+      if (version === analysisVersion.current) setAnalysing(false);
+    }
+  }
+  useEffect(() => {
+    if (!report) return;
+    const timer = setTimeout(() => void analyse(report.period.days), 0);
+    return () => clearTimeout(timer);
+  }, [report]);
 
   useEffect(() => {
     let active = true;
@@ -62,6 +86,11 @@ export function TaxWorkspace({ canManage }: { canManage: boolean }) {
       <div className={`${card} border-brand-200 bg-brand-50`}><p className="text-xs font-semibold uppercase text-brand-800">TVA estimée à payer</p><p className="mt-2 text-2xl font-bold text-brand-950">{money(report.estimate.vatDue, report.currency)}</p><p className="mt-1 text-xs text-brand-800">Avant validation comptable</p></div>
       <div className={card}><p className="text-xs font-semibold uppercase text-slate-500">Crédit de TVA</p><p className="mt-2 text-2xl font-bold">{money(report.estimate.credit, report.currency)}</p><p className="mt-1 text-xs text-slate-500">Si la TVA déductible dépasse</p></div>
     </div>
+    <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-slate-900 to-brand-900 p-5 text-white">
+      <div><h3 className="font-semibold">Analyse fiscale par l’IA</h3><p className="mt-1 text-sm text-slate-300">Générée automatiquement à partir des montants ci-dessus : position de TVA et préparation de la déclaration.</p></div>
+      <button onClick={() => void analyse(report.period.days)} disabled={analysing} className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-slate-900 transition hover:bg-brand-50 disabled:opacity-60"><span aria-hidden="true" className="text-brand-600">✦</span>{analysing ? "Analyse en cours…" : "Relancer l’analyse"}</button>
+    </section>
+    <AiExplanation loading={analysing} explanation={analysis} footer="L’IA commente une estimation calculée par le logiciel avec vos taux. Elle ne remplace pas votre comptable et ne déclare rien." />
     <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
       <section className={card}><h3 className="font-semibold">Base de calcul</h3><dl className="mt-4 divide-y divide-slate-100 text-sm"><div className="flex justify-between py-3"><dt>Ventes TTC clôturées</dt><dd className="font-semibold">{money(report.estimate.salesGross, report.currency)}</dd></div><div className="flex justify-between py-3"><dt>Commandes non clôturées</dt><dd className="font-semibold">{money(report.estimate.pendingSalesGross, report.currency)}</dd></div><div className="flex justify-between py-3"><dt>Achats TTC</dt><dd className="font-semibold">{money(report.estimate.purchasesGross, report.currency)}</dd></div><div className="flex justify-between py-3"><dt>Dépenses TTC</dt><dd className="font-semibold">{money(report.estimate.expensesGross, report.currency)}</dd></div><div className="flex justify-between py-3"><dt>Retenue estimée</dt><dd className="font-semibold">{money(report.estimate.withholding, report.currency)}</dd></div></dl><p className="mt-4 rounded-xl bg-sky-50 p-4 text-xs leading-5 text-sky-900">{report.dataNote}</p><p className="mt-3 rounded-xl bg-amber-50 p-4 text-xs leading-5 text-amber-900">{report.disclaimer}</p></section>
       {canManage && <form onSubmit={save} className={card}><h3 className="font-semibold">Configuration fiscale</h3><p className="mt-1 text-xs text-slate-500">À valider avec votre comptable.</p><div className="mt-4 space-y-3">{[["salesRate","TVA ventes (%)"],["purchaseRate","TVA achats (%)"],["expenseRate","TVA dépenses (%)"],["withholdingRate","Retenue (%)"]].map(([name,label]) => <label key={name} className="block text-sm">{label}<input name={name} type="number" min="0" max="100" step="0.01" defaultValue={report.settings[name as keyof TaxReport["settings"]] as number} className="mt-1 w-full rounded-lg border p-2" /></label>)}<label className="block text-sm">Identifiant fiscal<input name="taxId" defaultValue={report.settings.taxId ?? ""} className="mt-1 w-full rounded-lg border p-2" /></label><label className="block text-sm">Début de l’exercice<input name="fiscalYearStartMonth" type="number" min="1" max="12" defaultValue={report.settings.fiscalYearStartMonth} className="mt-1 w-full rounded-lg border p-2" /></label><button disabled={busy} className="w-full rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white">{busy ? "Enregistrement…" : "Enregistrer la configuration"}</button></div></form>}
