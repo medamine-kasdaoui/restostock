@@ -15,6 +15,8 @@ export enum MembershipRole {
   CHEF = 'CHEF',
   CAISSIER = 'CAISSIER',
   LIVREUR = 'LIVREUR',
+  /** Personnel sans autre fonction dans l'application (serveur, plongeur...) : planning, pointage et conges. */
+  PERSONNEL = 'PERSONNEL',
   FOURNISSEUR = 'FOURNISSEUR',
 }
 
@@ -63,6 +65,14 @@ export const Permission = {
   SUPPLIER_PAYMENTS_MANAGE: 'supplier.payments.manage',
   TAX_READ: 'tax.read',
   TAX_MANAGE: 'tax.manage',
+
+  // --- Module 1 (gestion du personnel) ---
+  /** Tout employe d'un restaurant : son propre planning, son pointage, ses demandes de conge. */
+  STAFF_SELF: 'staff.self',
+  /** Voir l'equipe, le planning general, les pointages et les conges de tous. */
+  STAFF_READ: 'staff.read',
+  /** Creer les services, corriger les pointages, valider les conges, utiliser l'assistant. */
+  STAFF_MANAGE: 'staff.manage',
 } as const;
 
 export type Permission = (typeof Permission)[keyof typeof Permission];
@@ -98,6 +108,9 @@ export const ROLE_PERMISSIONS: Record<ActiveRole, readonly Permission[]> = {
     P.ANALYTICS_VIEW,
     P.TAX_READ,
     P.TAX_MANAGE,
+    P.STAFF_SELF,
+    P.STAFF_READ,
+    P.STAFF_MANAGE,
   ],
   [MembershipRole.CHEF]: [
     P.SETTINGS_READ,
@@ -108,6 +121,8 @@ export const ROLE_PERMISSIONS: Record<ActiveRole, readonly Permission[]> = {
     P.MENU_SUSPEND,
     P.ORDERS_KITCHEN,
     P.PURCHASE_REQUEST,
+    P.STAFF_SELF,
+    P.STAFF_READ,
   ],
   [MembershipRole.CAISSIER]: [
     P.SETTINGS_READ,
@@ -116,8 +131,10 @@ export const ROLE_PERMISSIONS: Record<ActiveRole, readonly Permission[]> = {
     P.ORDERS_CANCEL,
     P.PAYMENTS_RECORD,
     P.PICKUP_CONFIRM,
+    P.STAFF_SELF,
   ],
-  [MembershipRole.LIVREUR]: [P.DELIVERY_HANDLE],
+  [MembershipRole.LIVREUR]: [P.DELIVERY_HANDLE, P.STAFF_SELF],
+  [MembershipRole.PERSONNEL]: [P.STAFF_SELF],
   [MembershipRole.FOURNISSEUR]: [
     P.SUPPLIER_CATALOG_MANAGE,
     P.SUPPLIER_ORDERS_MANAGE,
@@ -141,6 +158,7 @@ export const ROLES_ASSIGNABLE_BY_PATRON: readonly MembershipRole[] = [
   MembershipRole.CHEF,
   MembershipRole.CAISSIER,
   MembershipRole.LIVREUR,
+  MembershipRole.PERSONNEL,
 ];
 
 /** Role "proprietaire" cree avec chaque type d'organisation. */
@@ -156,6 +174,7 @@ export const ROLES_BY_ORGANIZATION: Record<OrganizationType, readonly Membership
     MembershipRole.CHEF,
     MembershipRole.CAISSIER,
     MembershipRole.LIVREUR,
+    MembershipRole.PERSONNEL,
   ],
   [OrganizationType.SUPPLIER]: [MembershipRole.FOURNISSEUR],
 };
@@ -179,5 +198,6 @@ export const ROLE_LABELS: Record<ActiveRole, string> = {
   [MembershipRole.CHEF]: 'Chef',
   [MembershipRole.CAISSIER]: 'Caissier',
   [MembershipRole.LIVREUR]: 'Livreur',
+  [MembershipRole.PERSONNEL]: 'Personnel',
   [MembershipRole.FOURNISSEUR]: 'Fournisseur',
 };

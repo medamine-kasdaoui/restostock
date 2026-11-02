@@ -1,0 +1,11 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { api } from '@/lib/api';
+import { requireOrgPermission } from '@/lib/guards';
+import { Permission } from '@/lib/permissions';
+import { clockIn } from '@/services/staff-time';
+
+/** POST /api/staff/time/clock-in — j'arrive (STAFF_SELF). La personne vient de la session, jamais du corps de la requete. */
+export const POST = api(async (req: NextRequest) => {
+  const auth = await requireOrgPermission(req, Permission.STAFF_SELF);
+  return NextResponse.json(await clockIn(auth), { status: 201 });
+});

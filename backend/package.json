@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start -p 4200",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts && node --test tests/finance-core.test.mjs",
+    "test": "tsx --test tests/*.test.ts && node --test tests/finance-core.test.mjs && node --test tests/staff-core.test.mjs",
     "mail:recovery": "tsx scripts/process-password-recovery.ts"
   },
   "dependencies": {
