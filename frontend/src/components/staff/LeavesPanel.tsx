@@ -1,0 +1,172 @@
+"use client";
+
+import { useState } from "react";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card, CardTitle } from "@/components/ui/Card";
+import { Field, fieldA11y, inputClass } from "@/components/ui/Field";
+import { Alert, EmptyState } from "@/components/ui/States";
+import { api } from "@/lib/api-client";
+import { dayLabel, LEAVE_STATUS_LABELS, LEAVE_STATUS_TONE, LEAVE_TYPE_LABELS, type LeaveType, type LeaveView } from "@/lib/staff";
+import { Modal } from "./Modal";
+import { useAction } from "./useAction";
+
+/** Conges et absences : chacun demande les siens ; le patron valide ou refuse (avec une raison). */
+export function LeavesPanel({ leaves, canManage, myMembershipId, today }: { leaves: LeaveView[]; canManage: boolean; myMembershipId: string | null; today: string }) {
+  const [rejecting, setRejecting] = useState<LeaveView | null>(null);
+  const [notice, setNotice] = useState<{ tone: "success" | "warning"; text: string } | null>(null);
+  const act = useAction();
+
+  const pending = leaves.filter((l) => l.status === "PENDING");
+  const others = leaves.filter((l) => l.status !== "PENDING");
+
+  function conflictNotice(l: LeaveView, verb: string) {
+    const n = l.conflictingShifts ?? 0;
+    setNotice(
+      n > 0
+        ? { tone: "warning", text: `${verb}. ${n} service(s) restent planifiés pendant ce congé : réaffectez-les depuis le planning.` }
+        : { tone: "success", text: `${verb}.` },
+    );
+  }
+
+  async function approve(l: LeaveView) {
+    setNotice(null);
+    const r = await act.run(() => api<LeaveView>(`/staff/leaves/${l.id}/approve`, { method: "POST", body: {} }));
+    if (r) conflictNotice(r, "Congé validé");
+  }
+  async function cancel(l: LeaveView) {
+    setNotice(null);
+    const r = await act.run(() => api<LeaveView>(`/staff/leaves/${l.id}/cancel`, { method: "POST", body: {} }));
+    if (r) setNotice({ tone: "success", text: "Demande annulée." });
+  }
+
+  function row(l: LeaveView) {
+    const mine = l.membershipId === myMembershipId;
+    const canDecide = canManage && !mine && l.status === "PENDING";
+    const canCancel = (mine || canManage) && (l.status === "PENDING" || (l.status === "APPROVED" && l.endDate >= today && (canManage || l.startDate > today)));
+    return (
+      <li key={l.id} className="space-y-2 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-sm">
+            <strong>{l.memberName}</strong>
+            <span className="text-slate-700"> · {LEAVE_TYPE_LABELS[l.type]} · {l.days} jour(s)</span>
+            <span className="block text-slate-600">{dayLabel(l.startDate)} → {dayLabel(l.endDate)}</span>
+          </div>
+          <Badge tone={LEAVE_STATUS_TONE[l.status]}>{LEAVE_STATUS_LABELS[l.status]}</Badge>
+        </div>
+        {l.reason && <p className="text-sm text-slate-700">Motif : {l.reason}</p>}
+        {l.decidedByName && <p className="text-xs text-slate-500">Décision de {l.decidedByName}{l.decisionNote ? ` — ${l.decisionNote}` : ""}</p>}
+        {(canDecide || canCancel) && (
+          <div className="flex flex-wrap gap-2">
+            {canDecide && <Button loading={act.busy} onClick={() => approve(l)}>Valider</Button>}
+            {canDecide && <Button variant="secondary" disabled={act.busy} onClick={() => { act.setError(null); setRejecting(l); }}>Refuser</Button>}
+            {canCancel && <Button variant="ghost" disabled={act.busy} onClick={() => cancel(l)}>Annuler la demande</Button>}
+          </div>
+        )}
+      </li>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <RequestForm today={today} onNotice={setNotice} />
+      {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+      {act.error && !rejecting && <Alert tone="error">{act.error}</Alert>}
+
+      {leaves.length === 0 ? (
+        <EmptyState title="Aucune demande de congé" description="Les demandes apparaîtront ici avec leur statut." />
+      ) : (
+        <>
+          {pending.length > 0 && (
+            <Card>
+              <CardTitle>{canManage ? "À traiter" : "En attente de validation"} ({pending.length})</CardTitle>
+              <ul className="divide-y divide-slate-100">{pending.map(row)}</ul>
+            </Card>
+          )}
+          {others.length > 0 && (
+            <Card>
+              <CardTitle>Historique</CardTitle>
+              <ul className="divide-y divide-slate-100">{others.map(row)}</ul>
+            </Card>
+          )}
+        </>
+      )}
+
+      <Modal open={rejecting !== null} title="Refuser la demande" onClose={() => setRejecting(null)}>
+        {rejecting && <RejectForm leave={rejecting} onDone={() => { setNotice({ tone: "success", text: "Demande refusée." }); setRejecting(null); }} onCancel={() => setRejecting(null)} />}
+      </Modal>
+    </div>
+  );
+}
+
+function RequestForm({ today, onNotice }: { today: string; onNotice: (n: { tone: "success" | "warning"; text: string }) => void }) {
+  const { busy, error, fields, run } = useAction();
+  const [type, setType] = useState<LeaveType>("CONGE_PAYE");
+  const [startDate, setStartDate] = useState(today);
+  const [endDate, setEndDate] = useState(today);
+  const [reason, setReason] = useState("");
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const r = await run(() => api<LeaveView>("/staff/leaves", { method: "POST", body: { type, startDate, endDate, ...(reason.trim() ? { reason: reason.trim() } : {}) } }));
+    if (r) {
+      setReason("");
+      const n = r.conflictingShifts ?? 0;
+      onNotice({
+        tone: n > 0 && r.status === "APPROVED" ? "warning" : "success",
+        text: r.status === "APPROVED"
+          ? `Congé enregistré et validé automatiquement.${n > 0 ? ` ${n} service(s) planifié(s) pendant cette période sont à réaffecter.` : ""}`
+          : "Demande envoyée. Votre responsable doit la valider.",
+      });
+    }
+  }
+
+  return (
+    <Card>
+      <CardTitle>Demander un congé ou une absence</CardTitle>
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        {error && <Alert tone="error">{error}</Alert>}
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field id="lr-type" label="Type" error={fields.type} required>
+            <select {...fieldA11y("lr-type", fields.type)} className={inputClass} value={type} onChange={(e) => setType(e.target.value as LeaveType)}>
+              {Object.entries(LEAVE_TYPE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </Field>
+          <Field id="lr-start" label="Du" error={fields.startDate} required>
+            <input {...fieldA11y("lr-start", fields.startDate)} type="date" className={inputClass} value={startDate} onChange={(e) => { setStartDate(e.target.value); if (e.target.value > endDate) setEndDate(e.target.value); }} />
+          </Field>
+          <Field id="lr-end" label="Au (inclus)" error={fields.endDate} required>
+            <input {...fieldA11y("lr-end", fields.endDate)} type="date" min={startDate} className={inputClass} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          </Field>
+        </div>
+        <Field id="lr-reason" label="Motif (facultatif)" error={fields.reason}>
+          <input {...fieldA11y("lr-reason", fields.reason)} maxLength={300} className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <Button type="submit" loading={busy}>Envoyer la demande</Button>
+      </form>
+    </Card>
+  );
+}
+
+function RejectForm({ leave, onDone, onCancel }: { leave: LeaveView; onDone: () => void; onCancel: () => void }) {
+  const { busy, error, fields, run } = useAction();
+  const [note, setNote] = useState("");
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const r = await run(() => api(`/staff/leaves/${leave.id}/reject`, { method: "POST", body: { decisionNote: note.trim() } }));
+    if (r !== undefined) onDone();
+  }
+  return (
+    <form onSubmit={submit} className="space-y-4" noValidate>
+      <p className="text-sm text-slate-700">{leave.memberName} · {dayLabel(leave.startDate)} → {dayLabel(leave.endDate)}</p>
+      {error && <Alert tone="error">{error}</Alert>}
+      <Field id="rj-note" label="Raison du refus" error={fields.decisionNote} hint="L'employé la verra." required>
+        <input {...fieldA11y("rj-note", fields.decisionNote, "x")} maxLength={300} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>Retour</Button>
+        <Button type="submit" variant="danger" loading={busy}>Refuser la demande</Button>
+      </div>
+    </form>
+  );
+}

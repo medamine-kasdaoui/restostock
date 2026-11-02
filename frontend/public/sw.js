@@ -75,7 +75,7 @@ self.addEventListener("fetch", (event) => {
     return; // mutations et routes d'identité restent réseau uniquement.
   }
 
-  const isPrivatePage = /^\/(accueil|stock|production|commandes|marketplace|finance|compte|admin)(?:\/|$)/.test(url.pathname);
+  const isPrivatePage = /^\/(accueil|stock|production|commandes|marketplace|finance|personnel|compte|admin)(?:\/|$)/.test(url.pathname);
   // Les fragments RSC servent la navigation de Next.js ; seules les routes protégées sont mis en cache.
   if (request.headers.get("RSC") === "1" || url.searchParams.has("_rsc")) {
     if (isPrivatePage) event.respondWith(networkFirst(request, PRIVATE_CACHE, false, true));

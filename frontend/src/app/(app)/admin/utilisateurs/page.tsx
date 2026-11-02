@@ -48,7 +48,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/util
         <label className="sr-only" htmlFor="role">Rôle</label>
         <select id="role" name="role" defaultValue={filters.role ?? ""} className={inputClass}>
           <option value="">Tous les rôles</option>
-          {["PATRON", "CHEF", "CAISSIER", "LIVREUR"].map((r) => (
+          {["PATRON", "CHEF", "CAISSIER", "LIVREUR", "PERSONNEL"].map((r) => (
             <option key={r} value={r}>{ROLE_LABELS[r]}</option>
           ))}
         </select>

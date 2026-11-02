@@ -31,5 +31,6 @@ export const config = {
     "/commandes/:path*",
     "/marketplace/:path*",
     "/finance/:path*",
+    "/personnel/:path*",
   ],
 };

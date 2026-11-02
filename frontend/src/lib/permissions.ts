@@ -33,14 +33,17 @@ export const Permission = {
   SUPPLIER_PAYMENTS_MANAGE: "supplier.payments.manage",
   TAX_READ: "tax.read",
   TAX_MANAGE: "tax.manage",
+  STAFF_SELF: "staff.self",
+  STAFF_READ: "staff.read",
+  STAFF_MANAGE: "staff.manage",
 } as const;
 
 export type Permission = (typeof Permission)[keyof typeof Permission];
 
-export type MembershipRole = "PATRON" | "CHEF" | "CAISSIER" | "LIVREUR" | "FOURNISSEUR";
+export type MembershipRole = "PATRON" | "CHEF" | "CAISSIER" | "LIVREUR" | "PERSONNEL" | "FOURNISSEUR";
 
 /** Roles qu'un patron peut attribuer (le serveur applique la meme regle). */
-export const ROLES_ASSIGNABLE_BY_PATRON: MembershipRole[] = ["CHEF", "CAISSIER", "LIVREUR"];
+export const ROLES_ASSIGNABLE_BY_PATRON: MembershipRole[] = ["CHEF", "CAISSIER", "LIVREUR", "PERSONNEL"];
 
 /** Delegations proposees selon le role (liste blanche identique au backend). */
 export const DELEGABLE_PERMISSIONS: Partial<Record<MembershipRole, Permission[]>> = {

@@ -1,6 +1,6 @@
 import { Permission } from "./permissions";
 
-export type ModuleIcon = "box" | "chef" | "cart" | "store" | "chart";
+export type ModuleIcon = "box" | "chef" | "cart" | "store" | "chart" | "users";
 
 /**
  * Modules metier des membres 2 a 6. Source unique utilisee par :
@@ -23,6 +23,16 @@ export interface AppModule {
 }
 
 export const MODULES: AppModule[] = [
+  {
+    id: "personnel",
+    member: 1,
+    href: "/personnel",
+    title: "Personnel et planning",
+    tagline: "Équipe, planning, pointage et congés",
+    icon: "users",
+    // Tout le personnel y accède (son propre planning, son pointage, ses congés) ; le patron et le chef voient toute l'équipe.
+    anyOf: [Permission.STAFF_SELF],
+  },
   {
     id: "stock",
     member: 2,

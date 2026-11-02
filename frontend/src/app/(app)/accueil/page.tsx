@@ -43,7 +43,7 @@ export default async function HomePage() {
                   <span className="min-w-0">
                     <span className="block font-semibold text-slate-900">{m.title}</span>
                     <span className="block text-sm text-slate-600">{m.tagline}</span>
-                    <span className="mt-2 inline-block"><Badge tone="info">{m.id === "finance" ? "Intégré" : "En développement"}</Badge></span>
+                    <span className="mt-2 inline-block"><Badge tone="info">{m.id === "finance" || m.id === "personnel" ? "Intégré" : "En développement"}</Badge></span>
                   </span>
                 </Link>
               </li>

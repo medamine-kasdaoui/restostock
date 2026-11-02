@@ -6,6 +6,7 @@ export const ROLE_LABELS: Record<string, string> = {
   CHEF: "Chef",
   CAISSIER: "Caissier",
   LIVREUR: "Livreur",
+  PERSONNEL: "Personnel",
   FOURNISSEUR: "Fournisseur",
 };
 
@@ -86,6 +87,17 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   ORDER_PAYMENT_CORRECTED: "Paiement corrigé",
   ORDER_INCIDENT_CREATED: "Incident signalé",
   ORDER_INCIDENT_RESOLVED: "Incident résolu",
+  // Module Personnel et planning (membre 1).
+  STAFF_PROFILE_SAVED: "Fiche du personnel enregistrée",
+  STAFF_SHIFT_CREATED: "Service planifié",
+  STAFF_SHIFT_UPDATED: "Service modifié",
+  STAFF_SHIFT_CANCELLED: "Service annulé",
+  STAFF_PLANNING_APPLIED: "Planning proposé appliqué",
+  STAFF_TIME_CORRECTED: "Pointage corrigé",
+  STAFF_LEAVE_REQUESTED: "Congé demandé",
+  STAFF_LEAVE_APPROVED: "Congé validé",
+  STAFF_LEAVE_REJECTED: "Congé refusé",
+  STAFF_LEAVE_CANCELLED: "Congé annulé",
 };
 
 export const PAYMENT_METHOD_LABELS: Record<string, string> = {
