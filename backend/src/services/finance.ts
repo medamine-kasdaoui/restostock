@@ -18,14 +18,17 @@ export async function financeAssistant(auth:OrganizationAuthContext,days=30,ques
   financeAccess(auth);
   if(![7,30,90].includes(days))throw new AppError(400,'VALIDATION_ERROR','Période invalide.');
   const summary=await financeSummary(auth,days);
+  // Amounts are stored in minor units (millimes); the model must receive currency units.
+  const units=(v:number|null)=>v===null?null:v/10**summary.decimals;const s=summary.summary;
   const context={
     period:`${days} derniers jours`,
     currency:summary.currency,
-    summary:summary.summary,
+    amountUnit:`Tous les montants sont exprimés en ${summary.currency}.`,
+    summary:{incoming:units(s.incoming),outgoing:units(s.outgoing),net:units(s.net),cash:units(s.cash),receivable:units(s.receivable),payable:units(s.payable),sales:units(s.sales),purchases:units(s.purchases),expenses:units(s.expenses),losses:units(s.losses),refundable:units(s.refundable),missingLossCosts:s.missingLossCosts,excludedCurrencies:s.excludedCurrencies},
     notes:summary.notes,
     flowCount:summary.flows.length,
     recordCount:summary.records.length,
-    topRecords:summary.records.slice(0,10).map(record=>({label:record.label,kind:record.kind,amount:record.amount,paid:record.paid,status:record.status})),
+    topRecords:summary.records.slice(0,10).map(record=>({label:record.label,kind:record.kind,amount:units(record.amount),paid:units(record.paid),status:record.status})),
   };
   const prompt=question.trim().slice(0,1000)||'Analyse la situation financière et donne trois recommandations concrètes.';
   try{
@@ -36,8 +39,8 @@ export async function financeAssistant(auth:OrganizationAuthContext,days=30,ques
     return {answer,mode:'ai',model:loadEnv().nvidia.model};
   }catch(error){
     if(!(error instanceof NvidiaNimError))throw error;
-    const net=summary.summary.net;
-    const answer=`Analyse automatique : le flux net sur les ${days} derniers jours est de ${net} ${summary.currency}. ${summary.summary.receivable>0?`Les créances restantes s’élèvent à ${summary.summary.receivable} ${summary.currency}. `:'Aucune créance restante n’est signalée. '}${summary.notes[0]??'Aucune alerte déterministe supplémentaire.'}`;
+    const fmt=(v:number)=>new Intl.NumberFormat('fr-TN',{style:'currency',currency:summary.currency,minimumFractionDigits:summary.decimals}).format(v/10**summary.decimals);
+    const answer=`Analyse automatique : le flux net sur les ${days} derniers jours est de ${fmt(s.net)}. ${s.receivable>0?`Les créances restantes s’élèvent à ${fmt(s.receivable)}. `:'Aucune créance restante n’est signalée. '}${summary.notes[0]??'Aucune alerte déterministe supplémentaire.'}`;
     return {answer,mode:'deterministic',errorCode:error.message};
   }
 }
