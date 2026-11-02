@@ -65,17 +65,67 @@ export const getMe = cache(async (): Promise<MeResponse | null> => {
   return (await res.json()) as MeResponse;
 });
 
+/** Restaurant public courant (slug, nom, coordonnees) — source pour la navigation client. */
+export interface PublicRestaurant {
+  slug: string;
+  name: string;
+  address: string | null;
+  phone: string | null;
+}
+
+export const getPublicRestaurant = cache(async (): Promise<PublicRestaurant | null> => {
+  try {
+    const res = await call("/public/restaurants");
+    if (!res.ok) return null;
+    const data = (await res.json()) as { items: PublicRestaurant[] };
+    return data.items[0] ?? null;
+  } catch {
+    // Backend momentanement injoignable : les pages client affichent alors un
+    // libelle neutre plutot qu'une erreur bloquante.
+    return null;
+  }
+});
+
 /** Exige une session valide et un contexte complet, sinon redirige au bon endroit. */
 export async function requireMe(): Promise<MeResponse> {
   const me = await getMe();
   if (!me) redirect("/connexion");
+  // Un compte client n'a aucun droit sur l'app d'equipe : retour espace client.
+  if (me.user.accountType === "CLIENT") redirect("/client");
   if (me.user.mustChangePassword) redirect("/mot-de-passe");
   if (me.needsOrganizationChoice) redirect("/choisir-organisation");
   return me;
 }
 
-/** Premiere page apres connexion : l'accueil commun, sauf etape obligatoire avant. */
+/**
+ * Exige une session CLIENT (compte de la table users, accountType CLIENT).
+ * Une session d'equipe est renvoyee vers son propre espace : les deux espaces
+ * ne se melangent jamais.
+ */
+export async function requireClientMe(): Promise<MeResponse> {
+  const me = await getMe();
+  if (!me) redirect("/client/connexion");
+  if (me.user.accountType !== "CLIENT") redirect("/connexion");
+  return me;
+}
+
+/**
+ * GET authentifie pour l'espace client : meme logique que apiGet mais les
+ * redirections visent les pages client (jamais l'app d'equipe).
+ */
+export async function apiGetClient<T>(path: string): Promise<T | null> {
+  const res = await call(path);
+  if (res.ok) return (await res.json()) as T;
+  const body = (await res.json().catch(() => null)) as { code?: string; message?: string } | null;
+  if (res.status === 401) redirect("/client/connexion?expire=1");
+  if (res.status === 403) redirect("/client/connexion");
+  if (res.status === 404) return null;
+  throw new ServerApiError(res.status, body?.code ?? "ERROR", body?.message ?? "Erreur inattendue du serveur.");
+}
+
+/** Premiere page apres connexion : l'accueil adapte au profil (equipe ou client). */
 export function homeFor(me: MeResponse): string {
+  if (me.user.accountType === "CLIENT") return "/client";
   if (me.user.mustChangePassword) return "/mot-de-passe";
   if (me.needsOrganizationChoice) return "/choisir-organisation";
   return "/accueil";

@@ -10,6 +10,8 @@ export interface CurrentUser {
   email: string;
   firstName: string;
   lastName: string;
+  /** STAFF = equipe (organisation, permissions) ; CLIENT = espace client. */
+  accountType: "STAFF" | "CLIENT";
   isPlatformAdmin: boolean;
   mustChangePassword: boolean;
   role: MembershipRole | "ADMIN_TECH" | null;
@@ -133,4 +135,124 @@ export interface PlatformDashboard {
   accounts: { activeOwners: number };
   security: { failedLogins24h: number };
   activity: { recent: AuditEntry[] };
+}
+
+// ---------------------------------------------------------------- Espace client
+
+/** Profil du client connecte (GET /api/client/profile). */
+export interface ClientProfile {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone: string | null;
+  address: string | null;
+  accountType: "STAFF" | "CLIENT";
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+/** Ligne d'une commande vue par SON client. */
+export interface ClientOrderLine {
+  id: string;
+  dishName: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  options: { label: string; type: "EXTRA" | "REMOVAL"; priceDelta: number }[];
+  notes: string | null;
+}
+
+export interface ClientOrder {
+  id: string;
+  dailyNumber: number;
+  businessDate: string;
+  channel: "TABLE" | "COUNTER" | "PICKUP" | "DELIVERY";
+  status: string;
+  statusLabel: string;
+  paymentStatus: "DUE" | "PARTIAL" | "PAID" | "REFUND_PENDING" | "REFUNDED";
+  paymentChoice: "ONLINE" | "CASH_ON_DELIVERY";
+  paidAmount: number;
+  remainingAmount: number;
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  currency: string;
+  customerName: string | null;
+  customerPhone?: string | null;
+  customerNote: string | null;
+  tableLabel: string | null;
+  delivery: { address: string } | null;
+  /** Chronologie des changements de statut (pour le suivi). */
+  events: { fromStatus: string | null; toStatus: string; action: string; reason: string | null; createdAt: string }[];
+  lines: ClientOrderLine[];
+  payments: { id: string; amount: number; method: string; createdAt: string }[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Creneau de reservation (calcul serveur : capacite reelle - reserves). */
+export interface ReservationSlot {
+  time: string;
+  capacity: number;
+  booked: number;
+  remaining: number;
+  available: boolean;
+}
+
+export interface AvailabilityResponse {
+  date: string;
+  open: boolean;
+  timezone: string;
+  capacity: number;
+  slots: ReservationSlot[];
+  opening: string | null;
+  closing: string | null;
+}
+
+export interface ClientReservation {
+  id: string;
+  reference: string;
+  name: string;
+  phone: string;
+  date: string;
+  time: string;
+  guests: number;
+  note: string | null;
+  status: "PENDING" | "CONFIRMED" | "REJECTED" | "CANCELLED" | "COMPLETED";
+  statusLabel: string;
+  statusReason: string | null;
+  tables: string[];
+  createdAt: string;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+}
+
+/** Statut d'un paiement en ligne (GET /api/client/payments/:id). */
+export interface ClientPayment {
+  id: string;
+  orderId: string;
+  amount: number;
+  currency: string;
+  status: "INITIATED" | "SUCCEEDED" | "FAILED" | "EXPIRED";
+  statusLabel: string;
+  provider: "mock" | "konnect";
+  providerReference: string;
+  failureReason: string | null;
+  createdAt: string;
+  paidAt: string | null;
+}
+
+export interface ClientPaymentView {
+  payment: ClientPayment;
+  order: {
+    id: string;
+    dailyNumber: number;
+    status: string;
+    statusLabel: string;
+    paymentStatus: ClientOrder["paymentStatus"];
+    total: number;
+    currency: string;
+    createdAt: string;
+  } | null;
 }
