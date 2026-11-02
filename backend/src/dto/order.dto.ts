@@ -17,7 +17,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ORDER_ACTIONS } from '../lib/order-state';
-import { IncidentType, OrderChannel, OrderPaymentMethod, OrderStatus } from '../lib/order.enums';
+import { IncidentType, OrderChannel, OrderPaymentMethod, OrderStatus, PaymentChoice } from '../lib/order.enums';
 
 /**
  * DTOs du module Commandes, convertis du zod du depot d'equipe en class-validator
@@ -223,4 +223,19 @@ export class CreatePublicOrderDto {
   @ValidateNested()
   @Type(() => DeliveryDto)
   delivery?: DeliveryDto;
+
+  /** Instructions speciales sur la commande entiere (facultatif). */
+  @Transform(trimOrUndefined)
+  @IsOptional()
+  @IsString({ message: 'Note invalide.' })
+  @MaxLength(500, { message: 'Note trop longue (500 caractères max).' })
+  customerNote?: string;
+
+  /**
+   * Choix de paiement du client : paiement en ligne (passerelle) ou reglement
+   * en especes a la livraison/comptoir. Defaut : especes.
+   */
+  @IsOptional()
+  @IsEnum(PaymentChoice, { message: 'Méthode de paiement invalide.' })
+  paymentChoice?: PaymentChoice;
 }

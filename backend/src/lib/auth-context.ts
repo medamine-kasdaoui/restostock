@@ -16,6 +16,8 @@ export interface AuthContext {
   lastName: string;
   isPlatformAdmin: boolean;
   mustChangePassword: boolean;
+  /** STAFF = equipe ; CLIENT = espace client (meme table users, aucune permission equipe). */
+  accountType: 'STAFF' | 'CLIENT';
   /** null tant que la personne n'a pas choisi d'organisation (si elle en a plusieurs). */
   role: ActiveRole | null;
   membershipId: string | null;

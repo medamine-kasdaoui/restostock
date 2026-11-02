@@ -17,6 +17,21 @@ export interface AppEnv {
    */
   mongo: { uri: string };
   session: { cookieName: string; ttlHours: number; cookieSecure: boolean };
+  /** Paiement en ligne : Konnect (sandbox) ou mock (local, sans reseau). */
+  payment: {
+    provider: 'mock' | 'konnect';
+    /** Secret HMAC des webhooks signes (jamais dans le depot). */
+    webhookSecret: string;
+    /** Duree de vie du lien de paiement (minutes). */
+    lifespanMinutes: number;
+    konnect: {
+      apiKey: string | null;
+      receiverWalletId: string | null;
+      baseUrl: string;
+      /** URL DE NOTRE webhook consignee dans Konnect (GET ?payment_ref=...). */
+      webhookUrl: string | null;
+    };
+  };
   login: { maxFailuresPerEmail: number; maxFailuresPerIp: number; windowMinutes: number };
   rateLimit: { perMinute: number; loginPerMinute: number };
   /** Dossier des televersements (scans). */
@@ -51,6 +66,22 @@ function int(name: string, fallback: number): number {
   return n;
 }
 
+/** Provider de paiement : 'mock' (local, sans reseau) ou 'konnect' (sandbox). */
+function paymentProvider(): 'mock' | 'konnect' {
+  const raw = (process.env.PAYMENT_PROVIDER || 'mock').toLowerCase();
+  if (raw !== 'mock' && raw !== 'konnect') throw new Error("PAYMENT_PROVIDER doit valoir 'mock' ou 'konnect'");
+  return raw;
+}
+
+/**
+ * Premiere origine du frontend : FRONTEND_ORIGIN peut lister plusieurs origines
+ * (ex. localhost + machine LAN) separees par virgules — c'est la premiere qui
+ * sert a BUILDER les URLs (paiement, redirections).
+ */
+export function primaryFrontendOrigin(): string {
+  return (loadEnv().frontendOrigin.split(',')[0] ?? '').trim();
+}
+
 export function loadEnv(): AppEnv {
   return {
     nodeEnv: process.env.NODE_ENV ?? 'development',
@@ -61,6 +92,17 @@ export function loadEnv(): AppEnv {
       cookieName: process.env.SESSION_COOKIE_NAME || 'rs_session',
       ttlHours: int('SESSION_TTL_HOURS', 12),
       cookieSecure: process.env.COOKIE_SECURE === 'true',
+    },
+    payment: {
+      provider: paymentProvider(),
+      webhookSecret: process.env.PAYMENT_WEBHOOK_SECRET || 'dev-payment-webhook-secret-change-me',
+      lifespanMinutes: int('PAYMENT_LIFESPAN_MINUTES', 30),
+      konnect: {
+        apiKey: process.env.KONNECT_API_KEY || null,
+        receiverWalletId: process.env.KONNECT_RECEIVER_WALLET_ID || null,
+        baseUrl: (process.env.KONNECT_BASE_URL || 'https://api.sandbox.konnect.network/api/v2').replace(/\/$/, ''),
+        webhookUrl: process.env.KONNECT_WEBHOOK_URL || null,
+      },
     },
     login: {
       maxFailuresPerEmail: int('LOGIN_MAX_FAILURES_PER_EMAIL', 5),

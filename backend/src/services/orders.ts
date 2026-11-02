@@ -14,6 +14,7 @@ import {
   OrderChannel,
   OrderPaymentMethod,
   OrderStatus,
+  PaymentChoice,
   PaymentStatus,
 } from '../lib/order.enums';
 import { clientIp } from '../lib/request-info';
@@ -92,7 +93,17 @@ export async function publicMenu(slug: string) {
   };
 }
 
-export async function createPublicOrder(slug: string, dto: CreatePublicOrderDto, headerKey: string | undefined) {
+/**
+ * Cree une commande depuis le menu public.
+ * `opts.customerId` (espace client, compte de la table users) rattache la
+ * commande au client : sans lui, la commande reste anonyme.
+ */
+export async function createPublicOrder(
+  slug: string,
+  dto: CreatePublicOrderDto,
+  headerKey: string | undefined,
+  opts?: { customerId?: string | null },
+) {
   const restaurant = await findRestaurant(slug);
   const key = (headerKey ?? dto.idempotencyKey ?? '').trim();
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(key)) {
@@ -100,7 +111,14 @@ export async function createPublicOrder(slug: string, dto: CreatePublicOrderDto,
   }
 
   // Meme cle = meme commande : un double clic ou une reconnexion ne cree pas de doublon (CMD-03).
-  const previous = await OrderModel.findOne({ organizationId: restaurant._id, idempotencyKey: key })
+  // Un client ne peut jamais « rejouer » la cle (donnee privee) d'un AUTRE compte :
+  // le filtre de repli est resserre sur le proprietaire tout en gardant les
+  // identifiants de retrait du workflow de commande distant.
+  const previous = await OrderModel.findOne({
+    organizationId: restaurant._id,
+    idempotencyKey: key,
+    ...(opts?.customerId ? { customerId: opts.customerId } : {}),
+  })
     .select('+pickupCodeHash +pickupQrHash')
     .lean<Order>();
   if (previous) return creationResult(previous, true);
@@ -169,6 +187,9 @@ export async function createPublicOrder(slug: string, dto: CreatePublicOrderDto,
       currency: settings?.currency ?? 'TND',
       customerName: dto.customerName || null,
       customerPhone: phone || null,
+      customerId: opts?.customerId ?? null,
+      customerNote: dto.customerNote || null,
+      paymentChoice: dto.paymentChoice ?? PaymentChoice.CASH_ON_DELIVERY,
       tableLabel: dto.tableLabel || null,
       desiredTime: dto.desiredTime ? new Date(dto.desiredTime) : null,
       lines,
@@ -205,7 +226,11 @@ export async function createPublicOrder(slug: string, dto: CreatePublicOrderDto,
   } catch (err) {
     // Deux envois simultanes avec la meme cle : l'index unique n'en garde qu'un.
     if ((err as { code?: number }).code === 11000) {
-      const replay = await OrderModel.findOne({ organizationId: restaurant._id, idempotencyKey: key })
+      const replay = await OrderModel.findOne({
+        organizationId: restaurant._id,
+        idempotencyKey: key,
+        ...(opts?.customerId ? { customerId: opts.customerId } : {}),
+      })
         .select('+pickupCodeHash +pickupQrHash')
         .lean<Order>();
       if (replay) return creationResult(replay, true);
@@ -364,7 +389,11 @@ export async function transition(auth: OrganizationAuthContext, id: string, dto:
   assertRestaurant(auth);
   const order = await findInOrganization(auth, id, true);
   if (dto.action === 'expire') throw Errors.forbidden("L'expiration est exécutée automatiquement par le système.");
-  if (dto.action === 'start' && order.paymentStatus !== PaymentStatus.PAID) {
+  // Preparation bloque tant que le paiement EN LIGNE n'est pas confirme.
+  // Le reglement en especes (CASH_ON_DELIVERY) est percu plus tard : la
+  // preparation peut demarrer, le paiement reste DUE jusqu a l encaissement.
+  const paidLater = order.paymentChoice === PaymentChoice.CASH_ON_DELIVERY;
+  if (dto.action === 'start' && order.paymentStatus !== PaymentStatus.PAID && !paidLater) {
     throw new AppError(409, 'PAYMENT_REQUIRED_BEFORE_PREPARATION', 'La commande doit être entièrement payée avant de démarrer sa préparation.');
   }
 
@@ -865,7 +894,7 @@ function creationResult(order: Order, replayed: boolean) {
  * Vue envoyee au navigateur. privateFields = personnel du restaurant (ou client qui vient
  * de commander) : telephone, paiements, incidents, jeton de suivi. Jamais l'empreinte du QR.
  */
-function view(order: Order, privateFields = false) {
+export function view(order: Order, privateFields = false) {
   return {
     id: order._id,
     dailyNumber: order.dailyNumber,

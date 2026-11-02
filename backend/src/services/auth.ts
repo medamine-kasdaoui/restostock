@@ -80,7 +80,9 @@ export async function me(auth: AuthContext): Promise<MeResponse> {
       role: m.membership.role,
       roleLabel: ROLE_LABELS[m.membership.role as never],
     })),
-    needsOrganizationChoice: !auth.isPlatformAdmin && !auth.organizationId,
+    // Un compte CLIENT (espace client) n'a aucune organisation a choisir :
+    // il n'a aucun membership et aucun droit equipe.
+    needsOrganizationChoice: auth.accountType !== 'CLIENT' && !auth.isPlatformAdmin && !auth.organizationId,
   };
 }
 
@@ -109,6 +111,24 @@ export async function login(
   if (!user.isActive) throw Errors.accessSuspended();
   if (user.registrationId && !(await RegistrationModel.exists({ _id: user.registrationId, status: 'ACTIVE' }))) {
     throw new AppError(403, 'ONBOARDING_REQUIRED', "Votre inscription n'est pas encore activée.");
+  }
+
+  // Compte CLIENT (espace client, meme table users) : aucune organisation ni
+  // permission equipe. La session s'ouvre SANS membership (membershipId null),
+  // ce qui laisse toutes les routes metier fermées par les gardes existants.
+  if (user.accountType === 'CLIENT') {
+    const { token } = await createSession(user._id, null, req, user.authVersion ?? 0);
+    await UserModel.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+    const clientAuth = await resolveSession(token);
+    if (!clientAuth || clientAuth === 'suspended') throw Errors.unauthenticated();
+    await recordAudit({
+      auth: clientAuth,
+      organizationId: null,
+      action: AuditAction.LOGIN,
+      target: { type: 'USER', id: user._id, label: user.email },
+      ip,
+    });
+    return { body: await me(clientAuth), token };
   }
 
   let membershipId: string | null = null;

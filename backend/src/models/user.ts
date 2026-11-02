@@ -19,6 +19,11 @@ export const UserSchema = new Schema(
     firstName: { type: String, required: true, maxlength: 80 },
     lastName: { type: String, required: true, maxlength: 80 },
     phone: { type: String, default: null, maxlength: 30 },
+    // Compte de la table users utilise par l'espace client (meme table, meme
+    // bcrypt, meme session) : CLIENT = aucun membership, aucun droit equipe.
+    accountType: { type: String, enum: ['STAFF', 'CLIENT'], default: 'STAFF', required: true },
+    // Coordonnees de livraison/rendez-vous d'un client (optionnel).
+    address: { type: String, default: null, maxlength: 255 },
     // Admin technique de la plateforme. Jamais modifiable par l'API : uniquement par le seed.
     isPlatformAdmin: { type: Boolean, default: false },
     // Desactivation globale du compte (toutes organisations).

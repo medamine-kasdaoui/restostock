@@ -9,6 +9,7 @@ import {
   OrderChannel,
   OrderPaymentMethod,
   OrderStatus,
+  PaymentChoice,
   PaymentStatus,
 } from '../lib/order.enums';
 
@@ -163,6 +164,13 @@ export const OrderSchema = new Schema(
     currency: { type: String, default: 'TND' },
     customerName: { type: String, maxlength: 120, default: null },
     customerPhone: { type: String, maxlength: 30, default: null },
+    // Compte client (table users, accountType CLIENT) auteur de la commande.
+    // Null = commande anonyme du menu public. Indexe : « mes commandes ».
+    customerId: { type: String, maxlength: 36, default: null, index: true },
+    // Instructions speciales du client sur la commande entiere.
+    customerNote: { type: String, maxlength: 500, default: null },
+    // Choix de paiement exprime a la commande (voir PaymentChoice).
+    paymentChoice: { type: String, enum: Object.values(PaymentChoice), default: PaymentChoice.CASH_ON_DELIVERY },
     tableLabel: { type: String, maxlength: 40, default: null },
     desiredTime: { type: Date, default: null },
     lines: { type: [LineSchema], required: true },

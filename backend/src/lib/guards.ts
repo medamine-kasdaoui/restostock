@@ -27,6 +27,17 @@ export async function requireAuth(req: NextRequest): Promise<AuthContext> {
   return auth;
 }
 
+/**
+ * Session CLIENT obligatoire (compte de la table users avec accountType CLIENT).
+ * Une session d'equipe est refusée : les donnees client ne sont jamais ouvertes
+ * a un compte staff, et inversement.
+ */
+export async function requireClient(req: NextRequest): Promise<AuthContext> {
+  const auth = await requireAuth(req);
+  if (auth.accountType !== 'CLIENT') throw Errors.forbidden("Ce compte n'est pas un compte client.");
+  return auth;
+}
+
 /** Session AVEC organisation active : toute route metier l'exige (filtre organizationId). */
 export async function requireOrganization(req: NextRequest): Promise<OrganizationAuthContext> {
   const auth = await requireAuth(req);
