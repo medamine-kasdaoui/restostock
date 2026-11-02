@@ -10,7 +10,9 @@
  *                               donc une copie en cache n'est jamais perimee.
  *  - manifest, favicon       -> Stale-While-Revalidate : reponse immediate, mise a jour en fond.
  */
-const VERSION = "v4";
+// v5 : purge les fichiers /_next/static d'anciennes versions restes en cache
+// (en developpement, leurs noms ne changent pas d'une modification a l'autre).
+const VERSION = "v5";
 const STATIC_CACHE = `restostock-static-${VERSION}`;
 const SHELL_CACHE = `restostock-shell-${VERSION}`;
 const PUBLIC_MENU_CACHE = `restostock-public-menu-${VERSION}`;

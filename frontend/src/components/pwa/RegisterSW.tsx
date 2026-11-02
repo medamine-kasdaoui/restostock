@@ -11,7 +11,19 @@ import { useEffect } from "react";
 export function RegisterSW() {
   useEffect(() => {
     const enabled = process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_ENABLE_SW === "true";
-    if (!enabled || !("serviceWorker" in navigator)) return;
+    if (!("serviceWorker" in navigator)) return;
+    if (!enabled) {
+      // Un Service Worker reste d'un "npm start" precedent servirait d'anciens
+      // fichiers /_next/static en developpement (Cache First) : on le retire.
+      void navigator.serviceWorker.getRegistrations().then(async (registrations) => {
+        if (!registrations.length) return;
+        await Promise.all(registrations.map((r) => r.unregister()));
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k.startsWith("restostock-")).map((k) => caches.delete(k)));
+        window.location.reload();
+      });
+      return;
+    }
     navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch((err) => {
       console.error("Enregistrement du Service Worker impossible :", err);
     });

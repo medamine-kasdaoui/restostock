@@ -64,6 +64,8 @@ export function newIdempotencyKey(): string {
 }
 
 export function canQueuePath(path: string): boolean {
+  // Questions a l'IA : lectures en POST, sans interet si elles sont rejouees plus tard.
+  if (/^\/finance\/(assistant|health|forecast|taxes\/explain)(?:[/?]|$)/.test(path)) return false;
   return /^\/(stock|production|orders|marketplace|finance|organizations|users|settings)(?:\/|$)/.test(path)
     || /^\/public\/menus\/[^/]+\/orders$/.test(path);
 }
