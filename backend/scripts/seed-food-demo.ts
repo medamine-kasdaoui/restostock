@@ -37,8 +37,9 @@ async function main() {
 
     const recipeId = idFor('9010');
     if (!(await Recipe.exists({ _id: recipeId }))) {
-      const tomato: any = await IngredientModel.findOne({ organizationId: orgId, name: 'Tomate', active: true }).lean();
-      if (!tomato) throw new Error('Ingrédient « Tomate » introuvable pour la recette de démonstration.');
+      // Tolère les deux libellés de tomate présents en base (« Tomate » du marché, « Tomate fraîche » historique).
+      const tomato: any = await IngredientModel.findOne({ organizationId: orgId, name: { $in: ['Tomate', 'Tomate fraîche'] }, active: true }).lean();
+      if (!tomato) throw new Error('Ingrédient « Tomate » introuvable pour la recette de démonstration (lancer npm run seed:all).');
       await Recipe.create({
         _id: recipeId, organizationId: orgId, name: 'Salade fraîche à la menthe · Démo', category: 'Entrées',
         description: 'Fiche de démonstration pour vérifier le circuit chef → patron → menu.',
