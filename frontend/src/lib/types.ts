@@ -46,6 +46,24 @@ export interface Page<T> {
   pageSize: number;
 }
 
+/** Notification du module Notifications (espace client ET application d'equipe). */
+export interface NotificationItem {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  /** Lien interne relatif (ex. /client/commandes/:id), null si aucune page. */
+  link: string | null;
+  organizationId: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationList {
+  items: NotificationItem[];
+  unreadCount: number;
+}
+
 export interface Employee {
   membershipId: string;
   userId: string;

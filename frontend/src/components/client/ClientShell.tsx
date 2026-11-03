@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { clientLogout } from "@/lib/client-logout";
 import type { MeResponse } from "@/lib/types";
+import { NotificationBell } from "../notifications/NotificationBell";
 import { ClientBottomNav } from "./ClientBottomNav";
 import { clientNavItems, isClientActive } from "./client-nav";
 import { GlyphIcon } from "./GlyphIcon";
@@ -19,10 +20,8 @@ import { GlyphIcon } from "./GlyphIcon";
 export function ClientShell({ me, restaurantSlug, children }: { me: MeResponse; restaurantSlug: string | null; children: ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const [bellOpen, setBellOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
-  const bellRef = useRef<HTMLDivElement>(null);
 
   const menuHref = restaurantSlug ? `/m/${restaurantSlug}` : "/m/lejasmin";
   const firstName = me.user.firstName;
@@ -34,21 +33,6 @@ export function ClientShell({ me, restaurantSlug, children }: { me: MeResponse; 
     setLoggingOut(true);
     await clientLogout();
   }
-
-  // Fermeture du panneau notifications : clic exterieur ou Echap.
-  useEffect(() => {
-    if (!bellOpen) return;
-    const onDoc = (event: MouseEvent) => {
-      if (bellRef.current && !bellRef.current.contains(event.target as Node)) setBellOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setBellOpen(false);
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [bellOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -86,24 +70,8 @@ export function ClientShell({ me, restaurantSlug, children }: { me: MeResponse; 
           </nav>
 
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-            {/* Notifications (aucune pour l'instant : panneau d'etat vide) */}
-            <div className="relative" ref={bellRef}>
-              <button
-                type="button"
-                onClick={() => setBellOpen((v) => !v)}
-                aria-expanded={bellOpen}
-                aria-label="Notifications"
-                className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-brand-50 hover:text-brand-700"
-              >
-                <GlyphIcon name="bell" className="h-5 w-5" />
-              </button>
-              {bellOpen && (
-                <div role="status" className="absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-lg">
-                  <p className="font-semibold text-slate-900">Notifications</p>
-                  <p className="mt-1 text-slate-500">Aucune notification pour le moment.</p>
-                </div>
-              )}
-            </div>
+            {/* Notifications : module reel (badge = non lus, panneau avec liens) */}
+            <NotificationBell scope="client" />
 
             {/* Avatar + prenom */}
             <span className="flex items-center gap-2 rounded-full py-1 pl-1 pr-1 sm:pr-2">
