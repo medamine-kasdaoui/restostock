@@ -54,6 +54,8 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   [OrderStatus.READY]: 'Prête',
   [OrderStatus.OUT_FOR_DELIVERY]: 'En livraison',
   [OrderStatus.COMPLETED]: 'Terminée',
+  [OrderStatus.CLOSED_STALE]: 'Clôturée en fin de journée',
+  [OrderStatus.PAYMENT_RECONCILIATION]: 'Paiement à régulariser',
   [OrderStatus.CANCELLED_BEFORE_PREPARATION]: 'Annulée avant préparation',
   [OrderStatus.CANCELLED_AFTER_PREPARATION]: 'Annulée après préparation',
 };

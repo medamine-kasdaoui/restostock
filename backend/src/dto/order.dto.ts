@@ -58,9 +58,33 @@ export class OrderTransitionDto {
   reason?: string;
 
   @IsOptional()
+  @IsIn(['STOCK_OUT', 'CLOSED', 'OTHER'], { message: 'Choisissez un motif de refus valide.' })
+  reasonCode?: 'STOCK_OUT' | 'CLOSED' | 'OTHER';
+
+  @Transform(trimOrUndefined)
+  @IsOptional()
+  @IsString({ message: 'Le motif est invalide.' })
+  @MaxLength(500, { message: 'Motif trop long (500 caractères maximum).' })
+  reasonText?: string;
+
+  @IsOptional()
   @IsString({ message: 'Code de retrait invalide.' })
   @MaxLength(200, { message: 'Code de retrait invalide.' })
   pickupCode?: string;
+}
+
+/** POST /api/orders/:id/assignment — affectation d'une livraison à un livreur actif. */
+export class AssignDeliveryDto {
+  @IsUUID(4, { message: 'Choisissez un livreur valide.' })
+  membershipId: string;
+}
+
+/** POST /api/orders/:id/close-stale — clôture d'une commande ancienne avec motif. */
+export class CloseStaleOrderDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value))
+  @IsString({ message: 'Le motif de clôture est obligatoire.' })
+  @Length(10, 500, { message: 'Le motif doit contenir de 10 à 500 caractères.' })
+  reason: string;
 }
 
 /** POST /api/orders/:id/payments — encaissement en espèces. */

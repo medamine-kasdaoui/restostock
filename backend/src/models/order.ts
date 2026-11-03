@@ -180,8 +180,14 @@ export const OrderSchema = new Schema(
     trackingToken: { type: String, required: true },
     // Jamais renvoye par defaut, comme l'empreinte d'un mot de passe.
     pickupCodeHash: { type: String, default: null, select: false },
+    pickupQrHash: { type: String, default: null, select: false },
+    pickupCodeExpiresAt: { type: Date, default: null },
     pickupClaimedAt: { type: Date, default: null },
     pickupClaimedByMembershipId: { type: String, default: null },
+    closedAt: { type: Date, default: null },
+    closureReason: { type: String, maxlength: 500, default: null },
+    rejectionReasonCode: { type: String, enum: ['STOCK_OUT', 'CLOSED', 'OTHER'], default: null },
+    rejectionReasonText: { type: String, maxlength: 500, default: null },
     estimatedPreparationMinutes: { type: Number, required: true },
     estimateSource: { type: String, enum: ['STANDARD', 'AI'], default: 'STANDARD' },
     // Numero de version : deux modifications simultanees ne s'ecrasent pas (la 2e est refusee).
@@ -196,6 +202,8 @@ OrderSchema.index(
 );
 OrderSchema.index({ trackingToken: 1 }, { unique: true, name: 'uq_orders_tracking_token' });
 OrderSchema.index({ organizationId: 1, status: 1, createdAt: -1 }, { name: 'idx_orders_org_status' });
+OrderSchema.index({ organizationId: 1, businessDate: 1, status: 1 }, { name: 'idx_orders_business_day_status' });
+OrderSchema.index({ organizationId: 1, channel: 1, 'delivery.driverMembershipId': 1, status: 1 }, { name: 'idx_orders_delivery_driver' });
 
 export type Order = InferSchemaType<typeof OrderSchema>;
 

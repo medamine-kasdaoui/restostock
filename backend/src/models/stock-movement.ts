@@ -72,7 +72,7 @@ StockMovementSchema.index(
     name: 'uq_movement_idempotency',
     // Index partiel : les documents SANS cle (null) ne sont pas concernes,
     // comme dans MySQL ou NULL n'evacue pas l'unicite.
-    partialFilterExpression: { idempotencyKey: { $exists: true, $ne: null } },
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
   },
 );
 

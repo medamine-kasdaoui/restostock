@@ -19,6 +19,10 @@ export enum OrderStatus {
   READY = 'READY',
   OUT_FOR_DELIVERY = 'OUT_FOR_DELIVERY',
   COMPLETED = 'COMPLETED',
+  /** Terminal legacy state kept for records migrated from the previous backend. */
+  CLOSED_STALE = 'CLOSED_STALE',
+  /** Legacy state requiring an additional cash entry before it can be completed. */
+  PAYMENT_RECONCILIATION = 'PAYMENT_RECONCILIATION',
   CANCELLED_BEFORE_PREPARATION = 'CANCELLED_BEFORE_PREPARATION',
   CANCELLED_AFTER_PREPARATION = 'CANCELLED_AFTER_PREPARATION',
 }
