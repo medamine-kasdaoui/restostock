@@ -18,6 +18,7 @@ export { InventoryModel, type Inventory } from './inventory';
 export { LoginAttemptModel, type LoginAttempt } from './login-attempt';
 export { SupplierProduct, PurchaseRequest } from './marketplace';
 export { MembershipStatus } from './membership';
+export { NotificationModel, NotificationType, type Notification } from './notification';
 export { OrderModel, OrderCounterModel, type Order, type OrderCounter } from './order';
 export {
   OrganizationModel,

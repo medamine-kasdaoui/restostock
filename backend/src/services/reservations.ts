@@ -3,6 +3,7 @@ import type { AuthContext } from '../lib/auth-context';
 import { AppError, Errors } from '../lib/errors';
 import { DEFAULT_TIMEZONE } from '../lib/settings.defaults';
 import type { CreateReservationDto, ReservationsQueryDto } from '../dto/reservation.dto';
+import { NotificationType } from '../models/notification';
 import { OrganizationModel, OrganizationStatus, type Organization } from '../models/organization';
 import { OrganizationType } from '../lib/permissions';
 import { RestaurantSettingsModel, type OpeningHoursDay } from '../models/restaurant-settings';
@@ -13,6 +14,7 @@ import {
   SEAT_HOLDING_STATUSES,
   type Reservation,
 } from '../models/reservation';
+import { notifyOrgMembers, notifyUser } from './notifications';
 
 /**
  * Reservations de table. TOUTE la disponibilite est recalculee COTE SERVEUR a
@@ -317,6 +319,23 @@ export async function create(auth: AuthContext, dto: CreateReservationDto, slug?
     await ReservationModel.deleteOne({ _id: created._id, status: ReservationStatus.PENDING });
     throw new AppError(409, 'SLOT_FULL', 'Ce créneau vient d’être completé. Choisissez un autre horaire.');
   }
+
+  // Module Notifications (best effort) : l'equipe voit la demande arriver, le
+  // client recoit son accuse de reception (la confirmation reste humaine).
+  await notifyOrgMembers(restaurant._id, {
+    type: NotificationType.RESERVATION_CREATED,
+    title: 'Nouvelle réservation',
+    body: `${reference} · ${dto.date} à ${dto.time} · ${dto.guests} couverts · ${dto.name}`,
+    link: null,
+    organizationId: restaurant._id,
+  });
+  await notifyUser(auth.userId, {
+    type: NotificationType.RESERVATION_RECEIVED,
+    title: `Réservation ${reference} reçue`,
+    body: `Votre demande du ${dto.date} à ${dto.time} (${dto.guests} couverts) est en attente de confirmation.`,
+    link: '/client/reservations',
+    organizationId: restaurant._id,
+  });
 
   return {
     ...view(created.toObject(), tables),

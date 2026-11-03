@@ -12,6 +12,16 @@ import { stockOf } from './stock-calculator';
 import { AlertStatus, AlertType, StockAlertModel, type StockAlert } from '../models/stock-alert';
 import { IngredientModel, type Ingredient } from '../models/ingredient';
 import { LotStatus, StockLotModel } from '../models/stock-lot';
+import { NotificationType } from '../models/notification';
+import { notifyOrgMembers } from './notifications';
+
+/** Titres de notification par type d'alerte (module Notifications). */
+const ALERT_NOTIFICATION_TITLES: Record<AlertType, string> = {
+  [AlertType.LOW_STOCK]: 'Stock bas',
+  [AlertType.OUT_OF_STOCK]: 'Rupture de stock',
+  [AlertType.EXPIRY_SOON]: 'Péremption proche',
+  [AlertType.EXPIRED]: 'Lot périmé',
+};
 
 export interface AlertView {
   id: string;
@@ -195,6 +205,19 @@ async function upsertOpen(
   }
   await StockAlertModel.create(
     [{ organizationId, ingredientId, lotId, type, message, status: AlertStatus.OPEN }],
+    { session },
+  );
+  // Module Notifications : l'alerte est notifiee DANS la transaction, au
+  // moment exact ou elle s'ouvre (une interruption plus tard remet tout a zero).
+  await notifyOrgMembers(
+    organizationId,
+    {
+      type: NotificationType.STOCK_ALERT,
+      title: ALERT_NOTIFICATION_TITLES[type],
+      body: message,
+      link: '/stock/alertes',
+      organizationId,
+    },
     { session },
   );
 }

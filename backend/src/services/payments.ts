@@ -4,7 +4,9 @@ import { AppError, Errors } from '../lib/errors';
 import { loadEnv, primaryFrontendOrigin } from '../lib/env';
 import { OrderPaymentMethod, PaymentStatus } from '../lib/order.enums';
 import { OrderModel, type Order } from '../models/order';
+import { NotificationType } from '../models/notification';
 import { PaymentTransactionModel, PaymentTransactionStatus, type PaymentTransaction } from '../models/payment-transaction';
+import { notifyUser } from './notifications';
 
 /**
  * Paiement en ligne (espace client). Trois passerelles :
@@ -287,7 +289,17 @@ export async function confirmPaymentByReference(
     return { transaction: existing, already: true };
   }
 
-  if (outcome === 'SUCCEEDED') await settleOrder(transaction);
+  if (outcome === 'SUCCEEDED') {
+    await settleOrder(transaction);
+    // Module Notifications : le client rattache recoit la confirmation de paiement.
+    await notifyUser(transaction.customerId, {
+      type: NotificationType.PAYMENT_SUCCEEDED,
+      title: 'Paiement confirmé',
+      body: `Votre paiement de ${transaction.amount} ${transaction.currency} a été confirmé.`,
+      link: `/client/commandes/${transaction.orderId}`,
+      organizationId: transaction.organizationId,
+    });
+  }
   return { transaction, already: false };
 }
 

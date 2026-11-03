@@ -38,6 +38,18 @@ export async function requireClient(req: NextRequest): Promise<AuthContext> {
   return auth;
 }
 
+/**
+ * Session EQUIPE obligatoire (accountType STAFF) — miroir exact de
+ * requireClient. Un compte client est refuse pour les vues et notifications
+ * d'equipe (jamais 403 sur la donnee d'autrui : la garde porte sur le type
+ * de compte de l'appelant, pas sur une ressource).
+ */
+export async function requireStaff(req: NextRequest): Promise<AuthContext> {
+  const auth = await requireAuth(req);
+  if (auth.accountType !== 'STAFF') throw Errors.forbidden("Ce compte n'est pas un compte d'équipe.");
+  return auth;
+}
+
 /** Session AVEC organisation active : toute route metier l'exige (filtre organizationId). */
 export async function requireOrganization(req: NextRequest): Promise<OrganizationAuthContext> {
   const auth = await requireAuth(req);

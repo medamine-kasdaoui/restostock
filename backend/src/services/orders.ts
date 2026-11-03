@@ -31,6 +31,7 @@ import type {
   ResolveIncidentDto,
 } from '../dto/order.dto';
 import { OrderCounterModel, OrderModel, type Order, type OrderCounter, type OrderLine, type OrderPayment } from '../models/order';
+import { NotificationType } from '../models/notification';
 import { DEFAULT_TIMEZONE, OrganizationModel, OrganizationStatus, type Organization } from '../models/organization';
 import { Recipe } from '../models/production';
 import { getProductionStock } from './production-stock';
@@ -40,6 +41,7 @@ import { UserModel } from '../models/user';
 import { PublicRateLimitModel } from '../models/public-rate-limit';
 import { recordAudit } from './audit';
 import { findAvailableMenuItem, getMenuForOrganization } from './production-api';
+import { notifyOrgMembers, notifyUser } from './notifications';
 import { applyStockDelta, compatibleUnit, inStockTransaction, toBase, type RecipeUnit } from './production-stock';
 
 /**
@@ -70,6 +72,19 @@ const versionConflict = () =>
   Errors.conflict('ORDER_VERSION_CONFLICT', 'La commande a été modifiée ailleurs. Actualisez la liste.');
 const invalid = (message: string, fields?: Record<string, string>) =>
   new AppError(400, 'VALIDATION_ERROR', message, fields);
+
+/** Phrases de notification par statut envoyees au client rattache (module Notifications). */
+const STATUS_NOTIFICATION_BODY: Partial<Record<OrderStatus, string>> = {
+  [OrderStatus.ACCEPTED]: 'Le restaurant a accepté votre commande, elle passera en préparation.',
+  [OrderStatus.IN_PREPARATION]: 'Votre commande est en cours de préparation.',
+  [OrderStatus.READY]: 'Votre commande est prête, vous pouvez la récupérer.',
+  [OrderStatus.OUT_FOR_DELIVERY]: 'Votre commande est en route vers vous.',
+  [OrderStatus.COMPLETED]: 'Votre commande vous a été remise. Merci !',
+  [OrderStatus.REJECTED]: 'Le restaurant n’a pas pu accepter votre commande.',
+  [OrderStatus.CANCELLED_BEFORE_PREPARATION]: 'Votre commande a été annulée avant préparation.',
+  [OrderStatus.CANCELLED_AFTER_PREPARATION]: 'Votre commande a été annulée.',
+  [OrderStatus.EXPIRED]: 'Votre commande a expiré sans être validée.',
+};
 
 // ---------------------------------------------------------------- Partie publique
 
@@ -222,6 +237,26 @@ export async function createPublicOrder(
       estimateSource: 'STANDARD',
       version: 1,
     });
+    // Module Notifications (best effort) : l'equipe de la salle voit la
+    // nouvelle commande, le client rattache recoit sa confirmation.
+    const total = round(subtotal + deliveryFee);
+    await notifyOrgMembers(restaurant._id, {
+      type: NotificationType.ORDER_CREATED,
+      title: `Nouvelle commande n°${dailyNumber}`,
+      body: `${lines.length} article${lines.length > 1 ? 's' : ''} · ${total} ${settings?.currency ?? 'TND'}`,
+      link: '/commandes',
+      organizationId: restaurant._id,
+    });
+    await notifyUser(opts?.customerId, {
+      type: NotificationType.ORDER_CREATED,
+      title: `Commande n°${dailyNumber} enregistrée`,
+      body: 'Votre commande a bien été transmise au restaurant.',
+      link: `/client/commandes/${orderId}`,
+      organizationId: restaurant._id,
+    });
+
+    // Une commande publique n'expose pas les identifiants de retrait : ils
+    // restent consultables dans le suivi prive de la commande.
     return { ...creationResult(created.toObject(), false), pickupCode: null, pickupQrToken: null, pickupCodeExpiresAt: null };
   } catch (err) {
     // Deux envois simultanes avec la meme cle : l'index unique n'en garde qu'un.
@@ -559,6 +594,18 @@ export async function transition(auth: OrganizationAuthContext, id: string, dto:
     details: { from: order.status, to: updated.status, reason: reason || null },
     ip: clientIp(req),
   });
+  // Module Notifications : le client rattache suit chaque changement de statut.
+  const statusBody = STATUS_NOTIFICATION_BODY[updated.status];
+  if (updated.customerId && statusBody) {
+    await notifyUser(updated.customerId, {
+      type: NotificationType.ORDER_STATUS,
+      title: `Commande n°${updated.dailyNumber} · ${ORDER_STATUS_LABELS[updated.status] ?? updated.status}`,
+      body: statusBody,
+      link: `/client/commandes/${updated._id}`,
+      organizationId: auth.organizationId,
+    });
+  }
+
   return { order: staffOrderView(updated, auth), ...(stockConsumption ? { stockConsumption } : {}) };
 }
 

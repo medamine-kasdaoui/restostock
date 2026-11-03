@@ -7,6 +7,7 @@ import { clientIp } from '../lib/request-info';
 import { defaultRestaurantSettings } from '../lib/settings.defaults';
 import type { CreateRegistrationDto } from '../dto/registration.dto';
 import { MembershipModel, MembershipStatus } from '../models/membership';
+import { NotificationType } from '../models/notification';
 import { OrganizationModel, OrganizationStatus, slugify } from '../models/organization';
 import { OnboardingMailModel, RegistrationModel, RegistrationStatus } from '../models/registration';
 import { RestaurantSettingsModel } from '../models/restaurant-settings';
@@ -15,6 +16,7 @@ import { recordAudit } from './audit';
 import { decryptPayload, deliverMail, encryptPayload, queueMail } from './mail';
 import { credentialsMail, paymentMail, rejectedMail } from './mail-templates';
 import { hashPassword } from './password';
+import { notifyPlatformAdmins } from './notifications';
 import { isDuplicateKey } from './transaction';
 
 /**
@@ -50,6 +52,14 @@ export async function createRegistration(dto: CreateRegistrationDto): Promise<{ 
     if (isDuplicateKey(e)) throw EMAIL_TAKEN();
     throw e;
   }
+  // Module Notifications : les administrateurs plateforme voient la demande
+  // dans /admin/inscriptions (best effort, sans peser sur la reponse publique).
+  await notifyPlatformAdmins({
+    type: NotificationType.REGISTRATION_RECEIVED,
+    title: 'Nouvelle demande d’inscription',
+    body: `${dto.organizationName} · ${dto.type === 'SUPPLIER' ? 'Fournisseur' : 'Restaurant'} · ${dto.email}`,
+    link: '/admin/inscriptions',
+  });
   return { message: "Votre demande a été transmise à l'administrateur. Vous recevrez la décision par e-mail." };
 }
 
