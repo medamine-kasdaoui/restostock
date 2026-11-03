@@ -70,7 +70,7 @@ export default async function ClientHomePage() {
           </div>
         </div>
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Bonjour, ${me.user.firstName}</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Bonjour, {me.user.firstName}</h1>
           <p className="text-slate-500">Bienvenue dans votre espace RestoStock</p>
         </div>
         <div className="absolute right-0 top-0 flex items-center gap-2 text-slate-400 text-xs">
