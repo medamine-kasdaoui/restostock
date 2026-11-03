@@ -19,7 +19,7 @@ export default async function Page({ params }: PageProps<"/m/[slug]">) {
   return (
     <div className={withNav ? "pb-24 lg:pb-0" : undefined}>
       <MenuClient key={slug} slug={slug} />
-      {withNav && <ClientBottomNav menuHref={`/m/${slug}`} me={me} />}
+      {withNav && <ClientBottomNav menuHref={`/m/${slug}`} queueHref={`/attente/${slug}`} me={me} />}
     </div>
   );
 }

@@ -14,7 +14,7 @@ import { GlyphIcon } from "./GlyphIcon";
  * « Plus » ouvre un tiroir avec le reste des entrees — ou les liens de
  * connexion pour un visiteur non connecte.
  */
-export function ClientBottomNav({ menuHref = "/m/lejasmin", me = null }: { menuHref?: string; me?: MeResponse | null }) {
+export function ClientBottomNav({ menuHref = "/m/lejasmin", queueHref = null, me = null }: { menuHref?: string; queueHref?: string | null; me?: MeResponse | null }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -25,7 +25,7 @@ export function ClientBottomNav({ menuHref = "/m/lejasmin", me = null }: { menuH
   if (me && me.user.accountType !== "CLIENT") return null;
 
   const visitor = me === null;
-  const items = clientNavItems(menuHref);
+  const items = clientNavItems(menuHref, queueHref);
   const bottom = items.slice(0, 4);
   const overflow = items.slice(4);
   const active = (href: string) => isClientActive(pathname, href);
@@ -47,6 +47,7 @@ export function ClientBottomNav({ menuHref = "/m/lejasmin", me = null }: { menuH
           <ul className="mx-auto max-w-6xl px-3 py-2">
             {visitor ? (
               <>
+                {queueHref && <li><Link href={queueHref} className={linkClass(false)}><GlyphIcon name="list" className="h-5 w-5" />Rejoindre la file</Link></li>}
                 <li>
                   <Link href="/client/connexion" className={linkClass(false)}>
                     <GlyphIcon name="account" className="h-5 w-5" />

@@ -29,6 +29,8 @@ export const Permission = {
   PAYMENTS_RECORD: "payments.record",
   PICKUP_CONFIRM: "pickup.confirm",
   DELIVERY_HANDLE: "delivery.handle",
+  QUEUE_MANAGE: "queue.manage",
+  QUEUE_CONFIGURE: "queue.configure",
   PURCHASE_REQUEST: "purchase.request",
   PURCHASE_APPROVE: "purchase.approve",
   PURCHASE_RECEIVE: "purchase.receive",

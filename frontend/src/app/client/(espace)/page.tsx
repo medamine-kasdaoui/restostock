@@ -21,6 +21,7 @@ const ICONS = {
   cart: "M3 3h2l1.2 9.6a2 2 0 0 0 2 1.7h6.9a2 2 0 0 0 2-1.55L18.4 6H6.2M10 20.5a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4Zm6.5 0a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4Z",
   calendar: "M7 3v3M17 3v3M4 9h16M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z",
   list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  queue: "M4 4h16v16H4V4Zm4 4h8v2H8V8Zm0 4h8v2H8v-2Zm0 4h5v2H8v-2Z",
   user: "M18 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
   chevron: "m9 6 6 6-6 6",
   utensils: "M3 2v7a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7",
@@ -70,6 +71,7 @@ export default async function ClientHomePage() {
 
   const latestOrder = orders?.items[0];
   const nextReservation = reservations?.items[0];
+  const shortcuts = restaurant?.slug ? [...SHORTCUTS, { key: "queue" as const, label: "Rejoindre la file", hint: "Prenez un numéro et suivez votre attente", icon: ICONS.queue }] : SHORTCUTS;
 
   return (
     <>
@@ -100,10 +102,10 @@ export default async function ClientHomePage() {
           Que souhaitez-vous faire ?
         </h2>
         <ul className="grid gap-4 sm:grid-cols-2">
-          {SHORTCUTS.map((shortcut) => (
+          {shortcuts.map((shortcut) => (
             <li key={shortcut.key}>
               <Link
-                href={shortcutHref(shortcut.key, menuHref)}
+                href={shortcutHref(shortcut.key, menuHref, restaurant?.slug ?? null)}
                 className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-green-300 hover:shadow-md"
                 aria-label={shortcut.label}
               >
@@ -237,7 +239,8 @@ export default async function ClientHomePage() {
   );
 }
 
-function shortcutHref(key: (typeof SHORTCUTS)[number]["key"], menuHref: string) {
+function shortcutHref(key: (typeof SHORTCUTS)[number]["key"] | "queue", menuHref: string, restaurantSlug: string | null) {
+  if (key === "queue" && restaurantSlug) return `/attente/${restaurantSlug}`;
   if (key === "menu") return menuHref;
   if (key === "reserver") return "/reserver";
   if (key === "commandes") return "/client/commandes";

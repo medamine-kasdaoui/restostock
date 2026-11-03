@@ -25,7 +25,8 @@ export function ClientShell({ me, restaurantSlug, children }: { me: MeResponse; 
 
   const menuHref = restaurantSlug ? `/m/${restaurantSlug}` : "/m/lejasmin";
   const firstName = me.user.firstName;
-  const items = clientNavItems(menuHref);
+  const queueHref = restaurantSlug ? `/attente/${restaurantSlug}` : null;
+  const items = clientNavItems(menuHref, queueHref);
 
   const isActive = (href: string) => isClientActive(pathname, href);
 
@@ -142,7 +143,7 @@ export function ClientShell({ me, restaurantSlug, children }: { me: MeResponse; 
       </main>
 
       {/* Barre du bas fixe : presente sur tous les ecrans wraps par ce shell. */}
-      <ClientBottomNav menuHref={menuHref} me={me} />
+      <ClientBottomNav menuHref={menuHref} queueHref={queueHref} me={me} />
     </div>
   );
 }
