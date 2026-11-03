@@ -17,9 +17,9 @@ export interface AppEnv {
    */
   mongo: { uri: string };
   session: { cookieName: string; ttlHours: number; cookieSecure: boolean };
-  /** Paiement en ligne : Konnect (sandbox) ou mock (local, sans reseau). */
+  /** Paiement en ligne : Paymee, Konnect (sandbox) ou mock (local, sans reseau). */
   payment: {
-    provider: 'mock' | 'konnect';
+    provider: 'mock' | 'konnect' | 'paymee';
     /** Secret HMAC des webhooks signes (jamais dans le depot). */
     webhookSecret: string;
     /** Duree de vie du lien de paiement (minutes). */
@@ -29,6 +29,14 @@ export interface AppEnv {
       receiverWalletId: string | null;
       baseUrl: string;
       /** URL DE NOTRE webhook consignee dans Konnect (GET ?payment_ref=...). */
+      webhookUrl: string | null;
+    };
+    paymee: {
+      /** Cle API Paymee : utilisee pour l'appel serveur et la signature MD5 du webhook. */
+      apiKey: string | null;
+      /** https://sandbox.paymee.tn/api/v2 ou https://app.paymee.tn/api/v2 */
+      baseUrl: string;
+      /** URL HTTPS publique du webhook Paymee ; jamais une URL localhost en production. */
       webhookUrl: string | null;
     };
   };
@@ -66,10 +74,10 @@ function int(name: string, fallback: number): number {
   return n;
 }
 
-/** Provider de paiement : 'mock' (local, sans reseau) ou 'konnect' (sandbox). */
-function paymentProvider(): 'mock' | 'konnect' {
+/** Provider de paiement : mock (local), Konnect ou Paymee. */
+function paymentProvider(): 'mock' | 'konnect' | 'paymee' {
   const raw = (process.env.PAYMENT_PROVIDER || 'mock').toLowerCase();
-  if (raw !== 'mock' && raw !== 'konnect') throw new Error("PAYMENT_PROVIDER doit valoir 'mock' ou 'konnect'");
+  if (raw !== 'mock' && raw !== 'konnect' && raw !== 'paymee') throw new Error("PAYMENT_PROVIDER doit valoir 'mock', 'konnect' ou 'paymee'");
   return raw;
 }
 
@@ -102,6 +110,11 @@ export function loadEnv(): AppEnv {
         receiverWalletId: process.env.KONNECT_RECEIVER_WALLET_ID || null,
         baseUrl: (process.env.KONNECT_BASE_URL || 'https://api.sandbox.konnect.network/api/v2').replace(/\/$/, ''),
         webhookUrl: process.env.KONNECT_WEBHOOK_URL || null,
+      },
+      paymee: {
+        apiKey: process.env.PAYMEE_API_KEY || null,
+        baseUrl: (process.env.PAYMEE_BASE_URL || 'https://sandbox.paymee.tn/api/v2').replace(/\/$/, ''),
+        webhookUrl: process.env.PAYMEE_WEBHOOK_URL || null,
       },
     },
     login: {

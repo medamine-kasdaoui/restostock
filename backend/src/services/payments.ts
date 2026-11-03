@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { AppError, Errors } from '../lib/errors';
 import { loadEnv, primaryFrontendOrigin } from '../lib/env';
@@ -7,12 +7,14 @@ import { OrderModel, type Order } from '../models/order';
 import { PaymentTransactionModel, PaymentTransactionStatus, type PaymentTransaction } from '../models/payment-transaction';
 
 /**
- * Paiement en ligne (espace client). Deux passerelles :
+ * Paiement en ligne (espace client). Trois passerelles :
  * - 'mock'   : sandbox LOCALE (dev) — page /payment/mock/:reference, webhook
  *              signe HMAC-SHA256 ; jamais simulee en production ;
  * - 'konnect': sandbox Konnect (TND, montants en millimes) — le webhook Konnect
  *              n'etant PAS signe, l'authenticite est verifiee en REINTERROGEANT
  *              l'API Konnect avec la cle secrete (jamais cru sur parole).
+ * - 'paymee' : Paymee (TND) — page hebergee et webhook verifie avec son
+ *              checksum MD5 (token + statut + cle API), uniquement cote serveur.
  * AUCUNE donnee de carte ne transite par le serveur : la saisie se fait
  * uniquement sur la page hebergee de la passerelle.
  */
@@ -43,6 +45,20 @@ async function konnectFetch(path: string, init?: RequestInit): Promise<Response>
   return fetch(`${env.payment.konnect.baseUrl}${path}`, {
     ...init,
     headers: { 'x-api-key': env.payment.konnect.apiKey, 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    signal: AbortSignal.timeout(15_000),
+    cache: 'no-store',
+  });
+}
+
+/** Appel Paymee : la cle API reste exclusivement sur le serveur. */
+async function paymeeFetch(path: string, init?: RequestInit): Promise<Response> {
+  const env = loadEnv();
+  if (!env.payment.paymee.apiKey) {
+    throw new AppError(503, 'PAYMENT_NOT_CONFIGURED', 'Le paiement Paymee n’est pas encore configuré sur ce site.');
+  }
+  return fetch(`${env.payment.paymee.baseUrl}${path}`, {
+    ...init,
+    headers: { Authorization: `Token ${env.payment.paymee.apiKey}`, 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     signal: AbortSignal.timeout(15_000),
     cache: 'no-store',
   });
@@ -109,6 +125,32 @@ async function initOnProvider(input: {
     const body = (await res.json()) as { payUrl?: string; paymentRef?: string };
     if (!body?.payUrl || !body?.paymentRef) throw PROVIDER_DOWN();
     return { providerReference: body.paymentRef, payUrl: body.payUrl };
+  }
+
+  if (env.payment.provider === 'paymee') {
+    const origin = primaryFrontendOrigin();
+    const res = await paymeeFetch('/payments/create', {
+      method: 'POST',
+      body: JSON.stringify({
+        // Paymee attend un montant TND decimal, jamais des millimes.
+        amount: round(input.amount),
+        note: `Commande n° ${input.dailyNumber}`,
+        first_name: input.customer.firstName,
+        last_name: input.customer.lastName ?? input.customer.firstName,
+        email: input.customer.email,
+        phone: input.customer.phone ?? '',
+        return_url: `${origin}/payment/success?txn=${encodeURIComponent(input.transactionId)}`,
+        cancel_url: `${origin}/payment/cancel?txn=${encodeURIComponent(input.transactionId)}`,
+        webhook_url: env.payment.paymee.webhookUrl ?? `${origin}/api/public/payments/webhook`,
+        order_id: input.orderId,
+      }),
+    });
+    const body = (await res.json().catch(() => null)) as { status?: boolean; data?: { token?: string; payment_url?: string } } | null;
+    if (!res.ok || !body?.status || !body.data?.token || !body.data.payment_url) {
+      console.error(`Paymee create payment: HTTP ${res.status}`);
+      throw PROVIDER_DOWN();
+    }
+    return { providerReference: body.data.token, payUrl: body.data.payment_url };
   }
 
   // Mock (dev) : faux guichet local, aucun reseau.
@@ -292,16 +334,32 @@ async function settleOrder(transaction: PaymentTransaction): Promise<void> {
  * Verifie l'authenticite d'un webhook recu et retourne l'issue.
  * - mock   : HMAC-SHA256 obligatoire (401 sinon) ;
  * - konnect: statut re-interroge aupres de l'API Konnect avec la cle secrete.
+ * - paymee : checksum MD5 verifie avec la cle API, jamais avec une valeur client.
  * Le guichet mock passe par la MEME fonction : une seule voie de verification.
  */
 export async function verifyWebhook(req: NextRequest): Promise<{ providerReference: string; outcome: PaymentOutcome }> {
-  return verifyWebhookParams(new URL(req.url).searchParams);
+  const env = loadEnv();
+  if (env.payment.provider !== 'paymee') return verifyWebhookParams(new URL(req.url).searchParams);
+
+  const query = Object.fromEntries(new URL(req.url).searchParams);
+  let body: Record<string, unknown> = {};
+  if (req.method !== 'GET') {
+    const raw = await req.text();
+    if (raw) {
+      try { body = JSON.parse(raw) as Record<string, unknown>; }
+      catch { body = Object.fromEntries(new URLSearchParams(raw)); }
+    }
+  }
+  return verifyPaymeeWebhook({ ...query, ...body });
 }
 
 /** Verification a partir des parametres (query string du webhook). */
 export async function verifyWebhookParams(params: URLSearchParams): Promise<{ providerReference: string; outcome: PaymentOutcome }> {
-  const providerReference = params.get('payment_ref') ?? '';
   const env = loadEnv();
+
+  if (env.payment.provider === 'paymee') return verifyPaymeeWebhook(Object.fromEntries(params));
+
+  const providerReference = params.get('payment_ref') ?? '';
 
   if (!providerReference) throw new AppError(400, 'INVALID_WEBHOOK_PAYLOAD', 'Paramètres de webhook invalides.');
 
@@ -323,9 +381,36 @@ export async function verifyWebhookParams(params: URLSearchParams): Promise<{ pr
   return { providerReference, outcome };
 }
 
+/** Webhook Paymee : MD5(token + payment_status(1|0) + API token). */
+function verifyPaymeeWebhook(payload: Record<string, unknown>): { providerReference: string; outcome: PaymentOutcome } {
+  const env = loadEnv();
+  const token = typeof payload.token === 'string' ? payload.token : '';
+  const received = typeof payload.check_sum === 'string' ? payload.check_sum : '';
+  const rawStatus = payload.payment_status;
+  const succeeded = rawStatus === true || rawStatus === 1 || rawStatus === '1' || rawStatus === 'true';
+  const failed = rawStatus === false || rawStatus === 0 || rawStatus === '0' || rawStatus === 'false';
+  if (!token || !received || (!succeeded && !failed) || !env.payment.paymee.apiKey) {
+    throw new AppError(400, 'INVALID_WEBHOOK_PAYLOAD', 'Webhook Paymee invalide.');
+  }
+  const expected = createHash('md5').update(`${token}${succeeded ? '1' : '0'}${env.payment.paymee.apiKey}`).digest('hex');
+  const expectedBuffer = Buffer.from(expected, 'utf8');
+  const receivedBuffer = Buffer.from(received, 'utf8');
+  if (receivedBuffer.length !== expectedBuffer.length || !timingSafeEqual(receivedBuffer, expectedBuffer)) {
+    throw new AppError(401, 'INVALID_WEBHOOK_SIGNATURE', 'Signature Paymee invalide.');
+  }
+  return { providerReference: token, outcome: succeeded ? 'SUCCEEDED' : 'FAILED' };
+}
+
 /** Repli de polling : etat cote passerelle (pages de retour, guichet mock). */
-export async function fetchProviderStatus(providerReference: string, provider: 'mock' | 'konnect'): Promise<PaymentOutcome> {
+export async function fetchProviderStatus(providerReference: string, provider: 'mock' | 'konnect' | 'paymee'): Promise<PaymentOutcome> {
   if (provider === 'konnect') return konnectPaymentStatus(providerReference, false);
+  if (provider === 'paymee') {
+    // Paymee confirme le règlement par webhook signé dans son flux documenté.
+    const txn = await PaymentTransactionModel.findOne({ providerReference, provider: 'paymee' }).select('status').lean();
+    if (txn?.status === PaymentTransactionStatus.SUCCEEDED) return 'SUCCEEDED';
+    if (txn?.status === PaymentTransactionStatus.FAILED) return 'FAILED';
+    return 'PENDING';
+  }
   const txn = await PaymentTransactionModel.findOne({ providerReference, provider: 'mock' }).select('status').lean();
   if (!txn) return 'PENDING';
   if (txn.status === PaymentTransactionStatus.SUCCEEDED) return 'SUCCEEDED';

@@ -30,8 +30,8 @@ export const PaymentTransactionSchema = new Schema(
     amount: { type: Number, required: true }, // montant en TND (meme convention que Order.total)
     currency: { type: String, required: true, maxlength: 3, default: 'TND' },
     status: { type: String, enum: Object.values(PaymentTransactionStatus), default: PaymentTransactionStatus.INITIATED, index: true },
-    provider: { type: String, enum: ['mock', 'konnect'], required: true },
-    // Reference de la passerelle (paymentRef Konnect, reference mock). Unique : un webhook duplique est ignore.
+    provider: { type: String, enum: ['mock', 'konnect', 'paymee'], required: true },
+    // Reference de la passerelle (paymentRef Konnect, token Paymee, reference mock). Unique : un webhook duplique est ignore.
     providerReference: { type: String, required: true, maxlength: 120, unique: true },
     failureReason: { type: String, maxlength: 500, default: null },
     paidAt: { type: Date, default: null },
