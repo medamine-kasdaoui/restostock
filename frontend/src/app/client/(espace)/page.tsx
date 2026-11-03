@@ -1,24 +1,62 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Badge } from "@/components/ui/Badge";
-import { PageHeader } from "@/components/ui/States";
 import { apiGetClient, getPublicRestaurant, requireClientMe } from "@/lib/api-server";
-import { CHANNEL_LABELS, PAYMENT_STATUS_LABELS, RESERVATION_STATUS_LABELS, stateTone } from "@/lib/labels";
+import { CHANNEL_LABELS } from "@/lib/labels";
 import type { ClientOrder, ClientReservation } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Accueil" };
 
 const tnd = new Intl.NumberFormat("fr-TN", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const shortDate = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short" });
-const fullDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" });
 
-/** Raccourcis de l'espace client */
+/**
+ * Accueil de l'espace client — maquette RestoStock (vert) :
+ * hero « Bonjour … 👋 », raccourcis a icone ronde, carte « Dernière
+ * commande » avec bouton « Voir le détail ». La barre du bas fixe vient de
+ * ClientShell (visible sur chaque ecran).
+ */
+
+/** Icones SVG au trait (aucune bibliotheque externe). */
+const ICONS = {
+  cart: "M3 3h2l1.2 9.6a2 2 0 0 0 2 1.7h6.9a2 2 0 0 0 2-1.55L18.4 6H6.2M10 20.5a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4Zm6.5 0a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4Z",
+  calendar: "M7 3v3M17 3v3M4 9h16M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z",
+  list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  user: "M18 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
+  chevron: "m9 6 6 6-6 6",
+  utensils: "M3 2v7a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7",
+  bag: "M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4ZM3 6h18M16 10a4 4 0 0 1-8 0",
+  arrow: "M5 12h14M13 6l6 6-6 6",
+} as const;
+
+function Glyph({ path, className = "h-5 w-5" }: { path: string; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+      <path d={path} />
+    </svg>
+  );
+}
+
+/** Raccourcis de l'espace client (icônes de la maquette). */
 const SHORTCUTS = [
-  { key: "menu", label: "Voir le menu", hint: "Les plats du jour, photos et prix", glyph: "🍽" },
-  { key: "reserver", label: "Réserver une table", hint: "Choisissez votre créneau en direct", glyph: "📅" },
-  { key: "commandes", label: "Mes commandes", hint: "Suivi et historique de vos commandes", glyph: "🧾" },
-  { key: "compte", label: "Mon compte", hint: "Nom, téléphone et adresse", glyph: "👤" },
+  { key: "menu", label: "Voir le menu", hint: "Les plats du jour, photos et prix", icon: ICONS.cart },
+  { key: "reserver", label: "Réserver une table", hint: "Choisissez votre créneau en direct", icon: ICONS.calendar },
+  { key: "commandes", label: "Mes commandes", hint: "Suivre l'historique de vos commandes", icon: ICONS.list },
+  { key: "compte", label: "Mon compte", hint: "Nom, téléphone et adresse", icon: ICONS.user },
 ] as const;
+
+/** Cloche de couvert decorative du hero (maquette). */
+function ClocheIllustration({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 120 120" fill="none" aria-hidden="true" className={className}>
+      <path d="M18 84h84" stroke="currentColor" strokeWidth="5" strokeLinecap="round" opacity="0.55" />
+      <path d="M26 79a34 34 0 0 1 68 0" fill="currentColor" opacity="0.18" />
+      <path d="M26 79a34 34 0 0 1 68 0" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" />
+      <circle cx="60" cy="36" r="6" fill="currentColor" opacity="0.9" />
+      <path d="M60 42v6" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" />
+      <path d="M40 88h40" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" opacity="0.55" />
+    </svg>
+  );
+}
 
 export default async function ClientHomePage() {
   const me = await requireClientMe();
@@ -33,153 +71,166 @@ export default async function ClientHomePage() {
   const latestOrder = orders?.items[0];
   const nextReservation = reservations?.items[0];
 
-  const statusColors = {
-    PAID: "bg-emerald-500",
-    COMPLETED: "bg-emerald-500",
-    DUE: "bg-red-500",
-    PARTIAL: "bg-amber-500",
-    PENDING: "bg-slate-500",
-    CONFIRMED: "bg-slate-500",
-    CANCELLED: "bg-red-500",
-  };
-
-  const statusLabels = {
-    PAID: "Payée",
-    COMPLETED: "Terminée",
-    DUE: "Non payée",
-    PARTIAL: "Partiellement payée",
-    PENDING: "En attente",
-    CONFIRMED: "Confirmée",
-    CANCELLED: "Annulée",
-  };
-
   return (
     <>
-      <PageHeader
-        title={`Bonjour ${me.user.firstName}`}
-        description={restaurant ? `${restaurant.name}${restaurant.address ? ` · ${restaurant.address}` : ""}` : "Votre espace client RestoStock"}
-      />
-      <div className="mb-6 flex items-center gap-3 relative">
-        <div className="flex-shrink-0">
-          <div className="h-10 w-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400">
-            <svg className="h-6 w-6 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-              <circle cx="10" cy="10" r="7"/>
-              <line x1="2" y1="2" x2="22" y2="22"/>
-            </svg>
-          </div>
+      {/* Hero « Bonjour … 👋 » */}
+      <section className="relative mb-7 overflow-hidden rounded-3xl bg-gradient-to-br from-green-100 via-green-50 to-emerald-100 px-5 py-7 sm:px-8 sm:py-9">
+        <span aria-hidden="true" className="absolute -right-12 -top-14 h-44 w-44 rounded-full bg-green-200/60" />
+        <span aria-hidden="true" className="absolute -bottom-16 right-28 h-32 w-32 rounded-full bg-emerald-200/50" />
+        <ClocheIllustration className="absolute right-5 top-1/2 hidden h-28 w-28 -translate-y-1/2 text-green-600 sm:block lg:h-32 lg:w-32" />
+        <div className="relative max-w-xl">
+          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+            Bonjour <span className="text-green-700">{me.user.firstName}</span> 👋
+          </h1>
+          <p className="mt-1.5 text-slate-600">Bienvenue dans votre espace RestoStock</p>
+          <span aria-hidden="true" className="mt-3 block h-1.5 w-16 rounded-full bg-green-600" />
+          {restaurant && (
+            <p className="mt-3 text-sm font-medium text-green-800">
+              {restaurant.name}
+              {restaurant.address ? ` · ${restaurant.address}` : ""}
+            </p>
+          )}
         </div>
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Bonjour, {me.user.firstName}</h1>
-          <p className="text-slate-500">Bienvenue dans votre espace RestoStock</p>
-        </div>
-        <div className="absolute right-0 top-0 flex items-center gap-2 text-slate-400 text-xs">
-          <span>RestoStock</span>
-        </div>
-      </div>
+      </section>
 
-      <section aria-labelledby="titre-raccourchis" className="mb-8">
-        <h2 id="titre-raccourchis" className="mb-3 text-sm font-semibold tracking-wide text-slate-500 uppercase">Que souhaitez-vous faire ?</h2>
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 flex flex-col sm:flex-row">
-          {SHORTCUTS.map((s) => (
-            <li key={s.key} className="relative flex-1 flex flex-col items-center sm:items-start gap-2">
+      {/* Raccourcis */}
+      <section aria-labelledby="titre-raccourcis" className="mb-7">
+        <h2 id="titre-raccourcis" className="mb-4 flex items-center gap-2 text-lg font-bold text-slate-900">
+          <Glyph path={ICONS.utensils} className="h-5 w-5 text-green-600" />
+          Que souhaitez-vous faire ?
+        </h2>
+        <ul className="grid gap-4 sm:grid-cols-2">
+          {SHORTCUTS.map((shortcut) => (
+            <li key={shortcut.key}>
               <Link
-                href={shortcutHref(s.key, menuHref)}
-                className="flex flex-col items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-3 hover:border-brand-500 active:bg-slate-100 group cursor-pointer relative overflow-hidden"
-                aria-label={s.label}
+                href={shortcutHref(shortcut.key, menuHref)}
+                className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-green-300 hover:shadow-md"
+                aria-label={shortcut.label}
               >
-                <span className="flex-0 text-xl mr-1 aria-hidden='true'">{s.glyph}</span>
-                <div className="flex-1 min-w-0 text-center">
-                  <span className="font-semibold text-slate-800 line-clamp-1">{s.label}</span>
-                  <span className="text-sm text-slate-500 line-clamp-1">{s.hint}</span>
-                </div>
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-green-100 text-green-700 transition-colors group-hover:bg-green-600 group-hover:text-white">
+                  <Glyph path={shortcut.icon} className="h-6 w-6" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold text-slate-900">{shortcut.label}</span>
+                  <span className="mt-0.5 block text-sm text-slate-500">{shortcut.hint}</span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-400 transition-colors group-hover:border-green-600 group-hover:bg-green-600 group-hover:text-white"
+                >
+                  <Glyph path={ICONS.chevron} className="h-4 w-4" />
+                </span>
               </Link>
             </li>
           ))}
         </ul>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         {/* Dernière commande */}
-        <section aria-labelledby="titre-commande" className="rounded-3xl border border-slate-200 bg-slate-50/50 backdrop-blur-sm overflow-hidden hover:bg-slate-100/80 transition-all duration-300 shadow-sm shadow-slate-200/20">
-          <div className="p-6">
-            <p className="text-sm text-slate-500 mb-3">Dernière commande</p>
-            <h3 className="text-xl font-bold text-slate-900 line-clamp-2">
-              {latestOrder ? `Commande n°${latestOrder.dailyNumber}` : "Aucune commande"}
-            </h3>
-            {latestOrder ? (
-              <p className="text-slate-500 mt-2 line-clamp-2">
-                {shortDate.format(new Date(latestOrder.createdAt))} · {CHANNEL_LABELS[latestOrder.channel] ?? latestOrder.channel}
-              </p>
-            ) : (
-              <p className="text-sm text-slate-600">
-                Aucune commande pour le moment.{" "}
-                <Link href="/m/lejasmin" className="font-semibold text-brand-700 hover:underline">Commander maintenant</Link>
-              </p>
-            )}
-            {latestOrder ? (
-              <div className="mt-4">
-                <dl className="grid grid-cols-2 gap-3 text-sm">
-                  <div><dt className="text-slate-500">Total</dt><dd className="text-slate-900">{tnd.format(latestOrder.total)} {latestOrder.currency}</dd></div>
-                  <div><dt className="text-slate-500">Mode</dt><dd className="text-slate-900">{CHANNEL_LABELS[latestOrder.channel] ?? latestOrder.channel}</dd></div>
-                  <div><dt className="text-slate-500">Articles</dt><dd className="text-slate-900">{latestOrder.lines.reduce((n, l) => n + l.quantity, 0)}</dd></div>
-                </dl>
-                <Link
-                  href={`/client/commandes/${latestOrder.id}`}
-                  className="mt-2 inline-flex items-center gap-1 text-sm text-brand-600 underline hover:text-brand-700"
-                >
-                  Voir le détail
-                </Link>
-              </div>
-            ) : (
-              <div className="mt-3">
-                <Link href="/m/lejasmin" className="inline-block mt-2 px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 transition-colors">
-                  Commander maintenant
-                </Link>
-              </div>
-            )}
-          </div>
+        <section aria-labelledby="titre-commande" className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <Glyph path={ICONS.bag} className="pointer-events-none absolute -right-4 -top-4 h-24 w-24 text-green-100" />
+          <p className="relative text-sm font-medium text-slate-500">Dernière commande</p>
+          <h2 id="titre-commande" className="relative mt-1 text-2xl font-extrabold text-slate-900">
+            {latestOrder ? `Commande n°${latestOrder.dailyNumber}` : "Aucune commande"}
+          </h2>
+          {latestOrder ? (
+            <p className="relative mt-2 flex items-center gap-1.5 text-sm text-slate-500">
+              <Glyph path={ICONS.calendar} className="h-4 w-4 text-green-600" />
+              {shortDate.format(new Date(latestOrder.createdAt))} · {CHANNEL_LABELS[latestOrder.channel] ?? latestOrder.channel}
+            </p>
+          ) : (
+            <p className="relative mt-2 text-sm text-slate-600">
+              Aucune commande pour le moment.{" "}
+              <Link href={menuHref} className="font-semibold text-brand-700 hover:underline">
+                Commander maintenant
+              </Link>
+            </p>
+          )}
+
+          {latestOrder ? (
+            <>
+              <dl className="relative mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4">
+                <div>
+                  <dt className="text-sm text-slate-500">Total</dt>
+                  <dd className="mt-0.5 text-lg font-extrabold text-slate-900">
+                    {tnd.format(latestOrder.total)} {latestOrder.currency}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-slate-500">Mode</dt>
+                  <dd className="mt-0.5 flex items-center gap-1.5 font-semibold text-slate-800">
+                    <Glyph path={ICONS.bag} className="h-4 w-4 text-green-600" />
+                    {CHANNEL_LABELS[latestOrder.channel] ?? latestOrder.channel}
+                  </dd>
+                </div>
+              </dl>
+              <Link
+                href={`/client/commandes/${latestOrder.id}`}
+                className="relative mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-green-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-green-700 sm:w-auto"
+              >
+                Voir le détail
+                <Glyph path={ICONS.arrow} className="h-4 w-4" />
+              </Link>
+            </>
+          ) : (
+            <Link
+              href={menuHref}
+              className="relative mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-green-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-green-700 sm:w-auto"
+            >
+              Commander maintenant
+              <Glyph path={ICONS.arrow} className="h-4 w-4" />
+            </Link>
+          )}
         </section>
 
         {/* Prochaine réservation */}
-        <section aria-labelledby="titre-reservation" className="rounded-3xl border border-slate-200 bg-slate-50/50 backdrop-blur-sm overflow-hidden hover:bg-slate-100/80 transition-all duration-300 shadow-sm shadow-slate-200/20">
-          <div className="p-6">
-            <p className="text-sm text-slate-500 mb-3">Prochaine réservation</p>
-            {nextReservation ? (
-              <div className="space-y-3">
-                <div className="flex items-start gap-3">
-                  <div className="flex-shrink-0">
-                    <svg className="h-5 w-5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M8 21h8a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>
-                      <circle cx="9" cy="9" r="1"/>
-                      <path d="M21 15l-5-5l5-5"/>
-                    </svg>
-                  </div>
-                  <div>
-                    <p className="font-medium text-slate-800">{nextReservation.name}</p>
-                    <p className="text-slate-500 text-sm">
-                      {nextReservation.date} à {nextReservation.time} · {nextReservation.guests} couverts
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-3 flex justify-between items-center">
-                  <span className="text-sm text-slate-500">Référence</span>
-                  <span className="font-medium text-slate-700">{nextReservation.reference}</span>
-                </div>
-                <Link
-                  href="/client/reservations"
-                  className="inline-flex items-center gap-1 text-sm text-brand-600 underline hover:text-brand-700"
-                >
-                  Gérer mes réservations
-                </Link>
-              </div>
-            ) : (
-              <p className="text-sm text-slate-600">
-                Aucune réservation à venir.{" "}
-                <Link href="/reserver" className="font-semibold text-brand-700 hover:underline">Réserver une table</Link>
+        <section aria-labelledby="titre-reservation" className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <Glyph path={ICONS.calendar} className="pointer-events-none absolute -right-3 -top-3 h-24 w-24 text-green-100" />
+          <p className="relative text-sm font-medium text-slate-500">Prochaine réservation</p>
+          {nextReservation ? (
+            <>
+              <h2 id="titre-reservation" className="relative mt-1 text-2xl font-extrabold text-slate-900">
+                {nextReservation.name}
+              </h2>
+              <p className="relative mt-2 flex items-center gap-1.5 text-sm text-slate-500">
+                <Glyph path={ICONS.calendar} className="h-4 w-4 text-green-600" />
+                {nextReservation.date} à {nextReservation.time} · {nextReservation.guests} couverts
               </p>
-            )}
-          </div>
+              <dl className="relative mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4">
+                <div>
+                  <dt className="text-sm text-slate-500">Référence</dt>
+                  <dd className="mt-0.5 font-semibold text-slate-800">{nextReservation.reference}</dd>
+                </div>
+              </dl>
+              <Link
+                href="/client/reservations"
+                className="relative mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-green-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-green-700 sm:w-auto"
+              >
+                Gérer mes réservations
+                <Glyph path={ICONS.arrow} className="h-4 w-4" />
+              </Link>
+            </>
+          ) : (
+            <>
+              <h2 id="titre-reservation" className="relative mt-1 text-2xl font-extrabold text-slate-900">
+                Aucune réservation
+              </h2>
+              <p className="relative mt-2 text-sm text-slate-600">
+                Aucune réservation à venir.{" "}
+                <Link href="/reserver" className="font-semibold text-brand-700 hover:underline">
+                  Réserver une table
+                </Link>
+              </p>
+              <Link
+                href="/reserver"
+                className="relative mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-green-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-green-700 sm:w-auto"
+              >
+                Réserver une table
+                <Glyph path={ICONS.arrow} className="h-4 w-4" />
+              </Link>
+            </>
+          )}
         </section>
       </div>
     </>

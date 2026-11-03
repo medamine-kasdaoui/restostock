@@ -3,85 +3,52 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api } from "@/lib/api-client";
-import { clearPrivateOfflineCache } from "@/lib/pwa-cache";
-import { clearOfflineScope } from "@/lib/offline-outbox";
+import { clientLogout } from "@/lib/client-logout";
 import type { MeResponse } from "@/lib/types";
-import { Icon } from "../ui/Icon";
+import { ClientBottomNav } from "./ClientBottomNav";
+import { clientNavItems, isClientActive } from "./client-nav";
+import { GlyphIcon } from "./GlyphIcon";
 
 /**
- * Coquille de l'espace client : en-tete avec la navigation complete (ordinateur)
- * et barre du bas (telephone). Meme langage visuel que l'app d'equipe
- * (brand-700, slate, min-h-11) pour rester coherent avec le design system.
+ * Coquille de l'espace client : en-tete (logo, notifications, avatar),
+ * navigation complete sur grand ecran, tiroir « Plus » sur telephone et
+ * BARRE DU BAS FIXE sur tous les ecrans client (espace, reservation, menu).
+ * Thème vert de la maquette RestoStock.
  */
-
-/** Icones propres a l'espace client, dessinees au trait (aucune bibliotheque externe). */
-const STROKE_PATHS: Record<string, string> = {
-  calendar: "M7 3v3M17 3v3M4 9h16M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z",
-  receipt: "M6 3h12v18l-2.4-1.6L13.2 21l-2.4-1.6L8.4 21 6 19.4V3Zm3 5h6M9 12h6",
-  list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
-  menu: "M4 6h16M4 12h16M4 18h16",
-};
-
-type Glyph = keyof typeof STROKE_PATHS | "home" | "store" | "cart" | "account" | "logout" | "menu" | "x";
-
-function GlyphIcon({ name, className = "h-5 w-5" }: { name: Glyph; className?: string }) {
-  if (name in STROKE_PATHS) {
-    return (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
-        <path d={STROKE_PATHS[name]} />
-      </svg>
-    );
-  }
-  return <Icon name={name as "home" | "store" | "cart" | "account" | "logout" | "menu" | "x"} className={className} />;
-}
-
-interface ClientNavItem {
-  href: string;
-  label: string;
-  glyph: Glyph;
-}
 
 export function ClientShell({ me, restaurantSlug, children }: { me: MeResponse; restaurantSlug: string | null; children: ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
+  const bellRef = useRef<HTMLDivElement>(null);
 
   const menuHref = restaurantSlug ? `/m/${restaurantSlug}` : "/m/lejasmin";
   const firstName = me.user.firstName;
+  const items = clientNavItems(menuHref);
 
-  const items: ClientNavItem[] = [
-    { href: "/client", label: "Accueil", glyph: "home" },
-    { href: menuHref, label: "Menu", glyph: "store" },
-    { href: `${menuHref}?commander=1`, label: "Commander", glyph: "cart" },
-    { href: "/reserver", label: "Réserver une table", glyph: "calendar" },
-    { href: "/client/commandes", label: "Mes commandes", glyph: "receipt" },
-    { href: "/client/reservations", label: "Mes réservations", glyph: "list" },
-    { href: "/client/compte", label: "Mon compte", glyph: "account" },
-  ];
-
-  // Barre du bas : 5 entrees, le reste (dont la deconnexion) vit dans « Plus ».
-  const bottomItems = items.slice(0, 4);
-  const overflowItems = items.slice(4);
-
-  const isActive = (href: string) => {
-    const clean = href.split("?")[0];
-    return pathname === clean || (clean !== "/client" && pathname.startsWith(`${clean}/`));
-  };
+  const isActive = (href: string) => isClientActive(pathname, href);
 
   async function logout() {
     setLoggingOut(true);
-    try {
-      await api("/auth/logout", { method: "POST" });
-    } catch {
-      // Meme en cas d'echec reseau, on quitte l'interface ; la session expirera cote serveur.
-    }
-    await clearPrivateOfflineCache();
-    clearOfflineScope();
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- vide la memoire de la page
-    window.location.assign("/client/connexion?deconnecte=1");
+    await clientLogout();
   }
+
+  // Fermeture du panneau notifications : clic exterieur ou Echap.
+  useEffect(() => {
+    if (!bellOpen) return;
+    const onDoc = (event: MouseEvent) => {
+      if (bellRef.current && !bellRef.current.contains(event.target as Node)) setBellOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setBellOpen(false);
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [bellOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -99,7 +66,7 @@ export function ClientShell({ me, restaurantSlug, children }: { me: MeResponse; 
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5 sm:px-6">
           <Link href="/client" className="flex items-center gap-2 font-bold text-brand-800" aria-label="Accueil de l'espace client">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-black text-white">R</span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-sm font-black text-white shadow-sm">R</span>
             <span className="hidden text-sm sm:inline">RestoStock</span>
           </Link>
 
@@ -110,7 +77,7 @@ export function ClientShell({ me, restaurantSlug, children }: { me: MeResponse; 
                 href={item.href}
                 aria-current={isActive(item.href) ? "page" : undefined}
                 className={`rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
-                  isActive(item.href) ? "bg-brand-50 text-brand-800" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  isActive(item.href) ? "bg-brand-100 font-semibold text-brand-800" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
                 {item.label}
@@ -118,10 +85,35 @@ export function ClientShell({ me, restaurantSlug, children }: { me: MeResponse; 
             ))}
           </nav>
 
-          <div className="ml-auto flex items-center gap-2">
-            <span className="hidden max-w-[12rem] truncate text-sm text-slate-600 sm:inline">
-              Bonjour, <strong className="font-semibold text-slate-900">{firstName}</strong>
+          <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+            {/* Notifications (aucune pour l'instant : panneau d'etat vide) */}
+            <div className="relative" ref={bellRef}>
+              <button
+                type="button"
+                onClick={() => setBellOpen((v) => !v)}
+                aria-expanded={bellOpen}
+                aria-label="Notifications"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-brand-50 hover:text-brand-700"
+              >
+                <GlyphIcon name="bell" className="h-5 w-5" />
+              </button>
+              {bellOpen && (
+                <div role="status" className="absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-lg">
+                  <p className="font-semibold text-slate-900">Notifications</p>
+                  <p className="mt-1 text-slate-500">Aucune notification pour le moment.</p>
+                </div>
+              )}
+            </div>
+
+            {/* Avatar + prenom */}
+            <span className="flex items-center gap-2 rounded-full py-1 pl-1 pr-1 sm:pr-2">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-700 text-sm font-bold text-white" aria-hidden="true">
+                {firstName.charAt(0).toUpperCase()}
+              </span>
+              <span className="hidden text-sm font-semibold text-slate-800 sm:inline">{firstName}</span>
+              <GlyphIcon name="chevronDown" className="hidden h-4 w-4 text-slate-400 sm:block" />
             </span>
+
             <button
               type="button"
               onClick={logout}
@@ -154,7 +146,7 @@ export function ClientShell({ me, restaurantSlug, children }: { me: MeResponse; 
                       href={item.href}
                       aria-current={isActive(item.href) ? "page" : undefined}
                       className={`flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium ${
-                        isActive(item.href) ? "bg-brand-50 text-brand-800" : "text-slate-700 hover:bg-slate-100"
+                        isActive(item.href) ? "bg-brand-100 text-brand-800" : "text-slate-700 hover:bg-slate-100"
                       }`}
                     >
                       <GlyphIcon name={item.glyph} className="h-5 w-5" />
@@ -181,38 +173,8 @@ export function ClientShell({ me, restaurantSlug, children }: { me: MeResponse; 
         {children}
       </main>
 
-      {/* Barre du bas (telephone) */}
-      <nav aria-label="Navigation rapide" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
-        <ul className="flex">
-          {bottomItems.map((item) => (
-            <li key={item.href} className="flex-1">
-              <Link
-                href={item.href}
-                aria-current={isActive(item.href) ? "page" : undefined}
-                className={`flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium ${
-                  isActive(item.href) ? "text-brand-700" : "text-slate-600"
-                }`}
-              >
-                <GlyphIcon name={item.glyph} className="h-6 w-6" />
-                <span className="max-w-full truncate">{item.label.replace("Réserver une table", "Réserver")}</span>
-              </Link>
-            </li>
-          ))}
-          <li className="flex-1">
-            <button
-              type="button"
-              onClick={() => setOpen((v) => !v)}
-              aria-expanded={open}
-              className={`flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium ${
-                open || overflowItems.some((i) => isActive(i.href)) ? "text-brand-700" : "text-slate-600"
-              }`}
-            >
-              <GlyphIcon name={open ? "x" : "menu"} className="h-6 w-6" />
-              <span>Plus</span>
-            </button>
-          </li>
-        </ul>
-      </nav>
+      {/* Barre du bas fixe : presente sur tous les ecrans wraps par ce shell. */}
+      <ClientBottomNav menuHref={menuHref} me={me} />
     </div>
   );
 }
