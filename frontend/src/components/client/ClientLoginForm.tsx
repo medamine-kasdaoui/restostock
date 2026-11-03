@@ -102,7 +102,7 @@ export function ClientLoginForm({ next }: { next: string }) {
 
       <div className="flex justify-end">
         <Link
-          href={`/mot-de-passe-oublie${next !== "/client" ? `?next=${encodeURIComponent(next)}` : ""}`}
+          href={`/mot-de-passe-oublie?scope=client${next !== "/client" ? `&next=${encodeURIComponent(next)}` : ""}`}
           className="inline-flex min-h-11 items-center rounded-lg px-1 text-sm font-semibold text-brand-700 hover:underline"
         >
           Mot de passe oublié ?
