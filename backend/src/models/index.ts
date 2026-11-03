@@ -32,6 +32,8 @@ export { PublicRateLimitModel } from './public-rate-limit';
 export { Recipe, StockItem, ProductionRun, ProductionMovement, DishImage, DishModel } from './production';
 export { RegistrationStatus, OnboardingMailModel } from './registration';
 export { RestaurantSettingsModel } from './restaurant-settings';
+export { QueueEntryModel, QueueCounterModel, QueueSettingsModel, QueueNotificationLogModel } from './queue';
+export { RestaurantTableModel } from './restaurant-table';
 export { StockAlertModel, type StockAlert } from './stock-alert';
 export { StockLotModel, type StockLot } from './stock-lot';
 export { StockMovementModel, type StockMovement } from './stock-movement';

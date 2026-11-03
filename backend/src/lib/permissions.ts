@@ -61,6 +61,9 @@ export const Permission = {
   PICKUP_CONFIRM: 'pickup.confirm',
   DELIVERY_ASSIGN: 'delivery.assign',
   DELIVERY_HANDLE: 'delivery.handle',
+  // --- File d'attente virtuelle (file distincte des commandes cuisine) ---
+  QUEUE_MANAGE: 'queue.manage',
+  QUEUE_CONFIGURE: 'queue.configure',
   PURCHASE_REQUEST: 'purchase.request',
   PURCHASE_APPROVE: 'purchase.approve',
   PURCHASE_RECEIVE: 'purchase.receive',
@@ -112,6 +115,8 @@ export const ROLE_PERMISSIONS: Record<ActiveRole, readonly Permission[]> = {
     P.PICKUP_CONFIRM,
     P.DELIVERY_ASSIGN,
     P.DELIVERY_HANDLE,
+    P.QUEUE_MANAGE,
+    P.QUEUE_CONFIGURE,
     // ACC-05 : le patron peut cumuler demande, validation et reception.
     P.PURCHASE_REQUEST,
     P.PURCHASE_APPROVE,
@@ -145,6 +150,7 @@ export const ROLE_PERMISSIONS: Record<ActiveRole, readonly Permission[]> = {
     P.ORDERS_INCIDENTS_REPORT,
     P.PAYMENTS_RECORD,
     P.PICKUP_CONFIRM,
+    P.QUEUE_MANAGE,
     P.STAFF_SELF,
   ],
   [MembershipRole.LIVREUR]: [P.DELIVERY_HANDLE, P.ORDERS_INCIDENTS_REPORT, P.STAFF_SELF],

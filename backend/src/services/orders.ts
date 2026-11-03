@@ -30,7 +30,7 @@ import type {
   RecordPaymentDto,
   ResolveIncidentDto,
 } from '../dto/order.dto';
-import { OrderCounterModel, OrderModel, type Order, type OrderCounter, type OrderLine, type OrderPayment } from '../models/order';
+import { OrderCounterModel, OrderModel, type Order, type OrderLine, type OrderPayment } from '../models/order';
 import { NotificationType } from '../models/notification';
 import { DEFAULT_TIMEZONE, OrganizationModel, OrganizationStatus, type Organization } from '../models/organization';
 import { Recipe } from '../models/production';
@@ -43,6 +43,7 @@ import { recordAudit } from './audit';
 import { findAvailableMenuItem, getMenuForOrganization } from './production-api';
 import { notifyOrgMembers, notifyUser } from './notifications';
 import { applyStockDelta, compatibleUnit, inStockTransaction, toBase, type RecipeUnit } from './production-stock';
+import { businessDateAt, incrementDailyNumber } from './daily-numbering';
 
 /**
  * Module Commandes (port du backend d'equipe, travail de Rayhana).
@@ -181,8 +182,8 @@ export async function createPublicOrder(
   const subtotal = round(lines.reduce((sum, line) => sum + line.lineTotal, 0));
   const deliveryFee = dto.channel === OrderChannel.DELIVERY ? round(Number(settings?.deliveryFee ?? 0)) : 0;
   const now = new Date();
-  const businessDate = businessDateOf(now, settings?.timezone ?? DEFAULT_TIMEZONE);
-  const dailyNumber = await nextDailyNumber(restaurant._id, businessDate);
+  const businessDate = businessDateAt(now, settings?.timezone ?? DEFAULT_TIMEZONE);
+  const dailyNumber = await incrementDailyNumber(OrderCounterModel, restaurant._id, businessDate);
   const orderId = randomUUID();
   const pickupCode = dto.channel === OrderChannel.DELIVERY ? null : createManualPickupCode(orderId);
   const pickupQrToken = dto.channel === OrderChannel.DELIVERY ? null : createPickupCode(orderId);
@@ -289,7 +290,7 @@ export async function list(auth: OrganizationAuthContext, query: OrdersQueryDto)
   await expirePending(auth.organizationId);
 
   const settings = await RestaurantSettingsModel.findById(auth.organizationId).lean();
-  const today = businessDateOf(new Date(), settings?.timezone ?? DEFAULT_TIMEZONE);
+  const today = businessDateAt(new Date(), settings?.timezone ?? DEFAULT_TIMEZONE);
   const filter: Record<string, unknown> = {
     organizationId: auth.organizationId,
     $nor: [{ businessDate: { $lt: today }, status: { $in: STALE_ACTIVE_STATUSES } }],
@@ -327,7 +328,7 @@ export async function listToClose(auth: OrganizationAuthContext, limit: number) 
   assertRestaurant(auth);
   assertAny(auth, [Permission.ORDERS_CLOSE_STALE]);
   const settings = await RestaurantSettingsModel.findById(auth.organizationId).lean();
-  const today = businessDateOf(new Date(), settings?.timezone ?? DEFAULT_TIMEZONE);
+  const today = businessDateAt(new Date(), settings?.timezone ?? DEFAULT_TIMEZONE);
   const filter: Record<string, unknown> = {
     organizationId: auth.organizationId,
     businessDate: { $lt: today },
@@ -393,7 +394,7 @@ export async function closeStaleOrder(auth: OrganizationAuthContext, id: string,
   assertAny(auth, [Permission.ORDERS_CLOSE_STALE]);
   const order = await findInOrganization(auth, id);
   const settings = await RestaurantSettingsModel.findById(auth.organizationId).lean();
-  const today = businessDateOf(new Date(), settings?.timezone ?? DEFAULT_TIMEZONE);
+  const today = businessDateAt(new Date(), settings?.timezone ?? DEFAULT_TIMEZONE);
   const reason = dto.reason.trim().replace(/\s+/g, ' ');
   if (Array.from(reason).length < 10 || Array.from(reason).length > 500) {
     throw invalid('Le motif de clôture doit contenir de 10 à 500 caractères après normalisation des espaces.');
@@ -807,33 +808,6 @@ async function expirePending(organizationId: string) {
       },
     );
   }
-}
-
-/** Numero du jour (1, 2, 3...) incremente de facon atomique, sans doublon meme en cas de course. */
-async function nextDailyNumber(organizationId: string, businessDate: string): Promise<number> {
-  const filter = { organizationId, businessDate };
-  try {
-    const counter = await OrderCounterModel.findOneAndUpdate(
-      filter,
-      { $inc: { sequence: 1 }, $setOnInsert: filter },
-      { upsert: true, returnDocument: 'after' },
-    ).lean<OrderCounter>();
-    return counter!.sequence;
-  } catch (err) {
-    // Les deux premieres commandes du jour peuvent tenter de creer le compteur en meme temps.
-    if ((err as { code?: number }).code !== 11000) throw err;
-    const counter = await OrderCounterModel.findOneAndUpdate(filter, { $inc: { sequence: 1 } }, { returnDocument: 'after' }).lean<
-      OrderCounter
-    >();
-    if (!counter) throw err;
-    return counter.sequence;
-  }
-}
-
-function businessDateOf(now: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
 async function findRestaurant(slug: string): Promise<Organization> {

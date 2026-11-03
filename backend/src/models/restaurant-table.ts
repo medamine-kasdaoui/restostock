@@ -17,6 +17,13 @@ export const RestaurantTableSchema = new Schema(
     capacity: { type: Number, required: true, min: 1, max: 50 },
     /** Table retirable du plan sans supprimer l'historique des reservations. */
     active: { type: Boolean, default: true, required: true },
+    /** Occupation physique partagee avec la file d'attente (les reservations restent calculees). */
+    state: { type: String, enum: ['FREE', 'OCCUPIED'], default: 'FREE', required: true },
+    /** Groupe installe ; conserve comme historique sur l'entree de file. */
+    queueEntryId: { type: String, default: null, maxlength: 36 },
+    /** Table retenue pour un groupe appele pendant sa fenetre de 5 minutes. */
+    heldByQueueEntryId: { type: String, default: null, maxlength: 36 },
+    heldUntil: { type: Date, default: null },
   },
   { timestamps: true, collection: 'restaurant_tables' },
 );
