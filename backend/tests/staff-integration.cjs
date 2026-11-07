@@ -114,9 +114,26 @@ const code = async (promise) => { try { await promise; return null; } catch (e) 
     if (finalState.status === 'APPROVED') {
       assert.equal(await code(planning.createShift(patron, shift({ membershipId: caissier.membershipId, date: day(3), position: 'CAISSE' }), req)), 'ON_LEAVE');
     }
-    const own = await leaves.requestLeave(patron, { type: 'CONGE_PAYE', startDate: day(5), endDate: day(5) }, req);
-    assert.equal(own.status, 'APPROVED', 'le patron n\'a personne au-dessus de lui');
-    assert.equal(await code(leaves.decideLeave(patron, own.id, 'APPROVED', {}, req)), 'FORBIDDEN', 'pas de decision sur sa propre demande');
+    // --- Notification : l'employe voit la decision sur SA demande, pas les autres, et peut la marquer lue
+    const unread = await leaves.listLeaveNotifications(caissier);
+    assert.ok(unread.some((l) => l.id === request.id && l.status === finalState.status), 'decision notifiee');
+    assert.equal((await leaves.listLeaveNotifications(chef)).length, 0, 'pas la decision d\'un autre');
+    assert.equal((await leaves.listLeaveNotifications(patron)).length, 0, 'le patron n\'a pas de demande');
+    assert.equal((await leaves.listLeaveNotifications({ ...caissier, organizationId: otherOrgId })).length, 0, 'autre restaurant');
+    assert.equal((await leaves.markLeaveNotificationsRead(chef)).marked, 0, 'ne marque pas les notifications d\'un autre');
+    assert.ok((await leaves.markLeaveNotificationsRead(caissier)).marked >= 1);
+    assert.equal((await leaves.listLeaveNotifications(caissier)).length, 0, 'lue : disparait');
+    // --- Impact d'une demande : le service du caissier tombe pendant sa demande, personne d'autre en CAISSE
+    await planning.createShift(patron, shift({ membershipId: caissier.membershipId, date: day(5), position: 'CAISSE' }), req);
+    const impactReq = await leaves.requestLeave(caissier, { type: 'AUTRE', startDate: day(5), endDate: day(5) }, req);
+    const impact = await insights.getLeaveImpact(patron, impactReq.id);
+    assert.equal(impact.level, 'CRITIQUE', 'service sans collegue du meme poste');
+    assert.equal(impact.uncoveredCount, 1);
+    assert.ok(['ia', 'regles'].includes(impact.summary.mode));
+    assert.equal(await code(insights.getLeaveImpact({ ...patron, organizationId: otherOrgId }, impactReq.id)), 'NOT_FOUND', 'autre restaurant');
+    await leaves.cancelLeave(caissier, impactReq.id, req);
+
+    assert.equal(await code(leaves.requestLeave(patron, { type: 'CONGE_PAYE', startDate: day(5), endDate: day(5) }, req)), 'FORBIDDEN', 'le patron ne demande pas de conge');
     assert.equal((await leaves.listLeaves(caissier, {})).every((l) => l.membershipId === caissier.membershipId), true);
     // Demandes simultanees sur la meme periode : jamais deux conges qui se chevauchent.
     const twin = { type: 'CONGE_PAYE', startDate: addDays(monday, 20), endDate: addDays(monday, 21) };

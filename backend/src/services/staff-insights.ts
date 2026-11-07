@@ -1,5 +1,5 @@
 import type { OrganizationAuthContext } from '../lib/auth-context';
-import { AppError } from '../lib/errors';
+import { AppError, Errors } from '../lib/errors';
 import { NvidiaNimError, askNvidiaNim } from '../lib/nvidia-nim';
 import {
   AnomalyType,
@@ -9,6 +9,7 @@ import {
   STAFF_RULES,
   addDays,
   dateInTz,
+  computeLeaveImpact,
   detectAnomalies,
   eachDate,
   minutesBetween,
@@ -20,6 +21,7 @@ import {
   workedMinutesByMember,
   zonedToUtc,
   type Anomaly,
+  type LeaveImpact,
   type ProposedShift,
   type StaffPosition,
   type UnfilledNeed,
@@ -274,5 +276,104 @@ export async function suggestWeek(auth: OrganizationAuthContext, dto: SuggestPla
         contractMinutes: m.weeklyHours * 60,
       })),
     mode: 'regles',
+  };
+}
+
+export interface LeaveImpactView extends Omit<LeaveImpact, 'sameRoleOff' | 'pendingOverlaps'> {
+  leaveId: string;
+  memberName: string;
+  position: string;
+  startDate: string;
+  endDate: string;
+  days: number;
+  sameRoleOff: { name: string; startDate: string; endDate: string }[];
+  pendingOverlaps: { name: string; startDate: string; endDate: string; samePosition: boolean }[];
+  /** Phrase d'aide a la decision. `mode` dit si elle vient du modele d'IA ou d'un simple calcul. */
+  summary: { text: string; mode: 'ia' | 'regles' };
+}
+
+function impactText(i: LeaveImpact, name: string, days: number): string {
+  const parts: string[] = [];
+  if (i.shifts.length === 0) parts.push(`${name} n'a aucun service planifié pendant ces ${days} jour(s).`);
+  else {
+    parts.push(`${i.shifts.length} service(s) planifié(s) de ${name} seraient à réaffecter.`);
+    if (i.uncoveredCount > 0) parts.push(`${i.uncoveredCount} d'entre eux n'ont aucun collègue du même poste : l'équipe serait à découvert.`);
+  }
+  if (i.sameRoleOff.length > 0) parts.push(`${i.sameRoleOff.length} collègue(s) du même poste sont déjà en congé sur la période.`);
+  const samePos = i.pendingOverlaps.filter((p) => p.samePosition).length;
+  if (samePos > 0) parts.push(`${samePos} autre(s) demande(s) du même poste attendent aussi une décision sur ces dates.`);
+  if (i.headcount > 1 && i.peakAbsent * 2 > i.headcount) parts.push(`Jusqu'à ${i.peakAbsent} personne(s) sur ${i.headcount} seraient absentes le même jour.`);
+  return parts.join(' ');
+}
+
+/**
+ * GET /staff/leaves/:id/impact — ce qui changerait si la demande etait validee (STAFF_MANAGE).
+ * Ne modifie RIEN. Le calcul est fait par des regles ; le modele d'IA, s'il est configure, ne fait
+ * que reformuler la synthese a partir de COMPTEURS (jamais de noms) et ne decide de rien.
+ */
+export async function getLeaveImpact(auth: OrganizationAuthContext, id: string): Promise<LeaveImpactView> {
+  const orgId = auth.organizationId;
+  const leave = await StaffLeaveModel.findOne({ _id: id, organizationId: orgId }).lean();
+  if (!leave) throw Errors.notFound('Demande de congé introuvable.');
+  const team = await loadTeam(orgId);
+  const requester = team.find((m) => m.membershipId === leave.membershipId);
+  if (!requester) throw Errors.notFound('Employé introuvable.');
+
+  const [shifts, others] = await Promise.all([
+    StaffShiftModel.find({ organizationId: orgId, date: { $gte: leave.startDate, $lte: leave.endDate }, status: ShiftStatus.PLANNED }).lean(),
+    StaffLeaveModel.find({
+      organizationId: orgId,
+      _id: { $ne: id },
+      status: { $in: [LeaveStatus.APPROVED, LeaveStatus.PENDING] },
+      startDate: { $lte: leave.endDate },
+      endDate: { $gte: leave.startDate },
+    }).lean(),
+  ]);
+  const members = team.filter((m) => m.status === MembershipStatus.ACTIVE && isClockedRole(m.role));
+  const impact = computeLeaveImpact({
+    leave: { membershipId: leave.membershipId, startDate: leave.startDate, endDate: leave.endDate },
+    requesterPosition: requester.position,
+    shifts: shifts as never[],
+    leaves: others as never[],
+    members: members.map((m) => ({ membershipId: m.membershipId, position: m.position })),
+  });
+
+  const nameOf = (mid: string) => team.find((m) => m.membershipId === mid)?.name ?? 'Employé retiré';
+  const base = impactText(impact, requester.name, leave.days);
+  let summary: LeaveImpactView['summary'] = { text: base, mode: 'regles' };
+  if (impact.level !== 'OK') {
+    try {
+      const text = await askNvidiaNim([
+        {
+          role: 'system',
+          content:
+            "Tu aides le patron d'un restaurant à décider d'une demande de congé. Reformule en 2 ou 3 phrases courtes, en français, le constat chiffré fourni. N'invente aucun chiffre, ne cite aucun nom, ne décide pas à la place du patron et ne juge pas la personne.",
+        },
+        {
+          role: 'user',
+          content: `Constat : ${impactText(impact, 'la personne', leave.days).replace(requester.name, 'la personne')} Niveau de vigilance : ${impact.level}.`,
+        },
+      ]);
+      summary = { text: text.slice(0, 600), mode: 'ia' };
+    } catch (error) {
+      if (!(error instanceof NvidiaNimError)) throw error; // IA absente ou en panne : le texte par regles reste affiche.
+    }
+  }
+
+  return {
+    leaveId: id,
+    memberName: requester.name,
+    position: requester.position,
+    startDate: leave.startDate,
+    endDate: leave.endDate,
+    days: leave.days,
+    level: impact.level,
+    shifts: impact.shifts,
+    uncoveredCount: impact.uncoveredCount,
+    sameRoleOff: impact.sameRoleOff.map((l) => ({ name: nameOf(l.membershipId), startDate: l.startDate, endDate: l.endDate })),
+    pendingOverlaps: impact.pendingOverlaps.map((l) => ({ name: nameOf(l.membershipId), startDate: l.startDate, endDate: l.endDate, samePosition: l.samePosition })),
+    peakAbsent: impact.peakAbsent,
+    headcount: impact.headcount,
+    summary,
   };
 }

@@ -16,7 +16,9 @@ import {
 } from '../lib/staff-core';
 import type { LeaveDecisionDto, LeaveRequestDto, LeavesQueryDto } from '../dto/staff.dto';
 import { StaffLeaveModel, StaffShiftModel, type StaffLeave } from '../models/staff';
+import { leaveDecisionMessage, leaveRequestMessage } from '../lib/push-core';
 import { recordAudit } from './audit';
+import { notifyMembership, notifyPatrons } from './push';
 import { loadTeam, orgTimezone } from './staff';
 import { visibleMembership } from './staff-planning';
 
@@ -104,10 +106,13 @@ export async function listLeaves(auth: OrganizationAuthContext, query: LeavesQue
 
 /**
  * POST /staff/leaves — je demande un conge (STAFF_SELF). La demande est toujours faite pour
- * MOI : l'employe vient de la session. Le patron n'a personne au-dessus de lui : son conge est
- * valide directement (et reste visible dans l'historique).
+ * MOI : l'employe vient de la session. Le patron dirige : il ne demande pas de conge (il valide
+ * ceux de son equipe), la demande lui est donc refusee.
  */
 export async function requestLeave(auth: OrganizationAuthContext, dto: LeaveRequestDto, req: NextRequest): Promise<LeaveView> {
+  if (auth.permissions.includes(Permission.STAFF_MANAGE)) {
+    throw Errors.forbidden('Le patron ne fait pas de demande de congé : il valide celles de son équipe.');
+  }
   const membershipId = auth.membershipId;
   const fields: Record<string, string> = {};
   if (!isDateStr(dto.startDate)) fields.startDate = 'Date invalide.';
@@ -138,8 +143,6 @@ export async function requestLeave(auth: OrganizationAuthContext, dto: LeaveRequ
     throw Errors.conflict('LEAVE_OVERLAP', `Vous avez déjà une demande du ${overlap.startDate} au ${overlap.endDate} qui chevauche cette période.`);
   }
 
-  const manager = auth.permissions.includes(Permission.STAFF_MANAGE);
-  const now = new Date();
   const created = await StaffLeaveModel.create({
     organizationId: auth.organizationId,
     membershipId,
@@ -148,11 +151,11 @@ export async function requestLeave(auth: OrganizationAuthContext, dto: LeaveRequ
     endDate: dto.endDate,
     days,
     reason: dto.reason?.trim() || null,
-    status: manager ? LeaveStatus.APPROVED : LeaveStatus.PENDING,
-    decidedByUserId: manager ? auth.userId : null,
-    decidedByName: manager ? `${auth.firstName} ${auth.lastName}` : null,
-    decidedAt: manager ? now : null,
-    decisionNote: manager ? 'Validé automatiquement (responsable)' : null,
+    status: LeaveStatus.PENDING,
+    decidedByUserId: null,
+    decidedByName: null,
+    decidedAt: null,
+    decisionNote: null,
   });
   // Deux demandes envoyees en meme temps passent toutes les deux la verification : celle qui
   // voit l'autre apres coup se retire (au pire les deux, jamais deux conges qui se chevauchent).
@@ -167,9 +170,11 @@ export async function requestLeave(auth: OrganizationAuthContext, dto: LeaveRequ
     organizationId: auth.organizationId,
     action: AuditAction.STAFF_LEAVE_REQUESTED,
     target: { type: 'StaffLeave', id: view.id, label: `${view.memberName} · ${dto.startDate} → ${dto.endDate}` },
-    details: { type: dto.type, days, autoApproved: manager },
+    details: { type: dto.type, days },
     ip: clientIp(req),
   });
+  // Notification push au patron (sans attendre, sans jamais bloquer la demande).
+  void notifyPatrons(auth.organizationId, leaveRequestMessage({ memberName: view.memberName, startDate: dto.startDate, endDate: dto.endDate }));
   return view;
 }
 
@@ -201,7 +206,7 @@ export async function decideLeave(
         decisionNote: note,
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!done) throw Errors.conflict('LEAVE_ALREADY_DECIDED', 'Cette demande a déjà été traitée ou annulée.');
 
@@ -219,6 +224,12 @@ export async function decideLeave(
     details: { days: done.days, note, conflictingShifts: view.conflictingShifts ?? null },
     ip: clientIp(req),
   });
+  // Notification push a l'employe (sans le motif : il s'affiche sur un ecran verrouille).
+  void notifyMembership(
+    auth.organizationId,
+    done.membershipId,
+    leaveDecisionMessage({ approved: decision === LeaveStatus.APPROVED, startDate: done.startDate, endDate: done.endDate }),
+  );
   return view;
 }
 
@@ -249,7 +260,7 @@ export async function cancelLeave(auth: OrganizationAuthContext, id: string, req
       $or: [{ status: LeaveStatus.PENDING }, { status: LeaveStatus.APPROVED, startDate: { $gt: today } }],
     },
     { $set: { status: LeaveStatus.CANCELLED } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!done) throw Errors.conflict('LEAVE_ALREADY_CLOSED', 'Cette demande est déjà refusée ou annulée.');
 
@@ -264,4 +275,30 @@ export async function cancelLeave(auth: OrganizationAuthContext, id: string, req
     ip: clientIp(req),
   });
   return view;
+}
+
+/** Une decision n'est notifiee que pendant ce delai : au-dela, elle appartient a l'historique. */
+const NOTIFICATION_DAYS = 30;
+
+function unreadDecisionFilter(auth: OrganizationAuthContext) {
+  return {
+    organizationId: auth.organizationId,
+    membershipId: auth.membershipId,
+    status: { $in: [LeaveStatus.APPROVED, LeaveStatus.REJECTED] },
+    decidedAt: { $gte: new Date(Date.now() - NOTIFICATION_DAYS * 24 * 3600 * 1000) },
+    decisionSeenAt: null,
+  };
+}
+
+/** GET /staff/notifications — decisions sur MES conges que je n'ai pas encore vues (STAFF_SELF). */
+export async function listLeaveNotifications(auth: OrganizationAuthContext): Promise<LeaveView[]> {
+  const rows = await StaffLeaveModel.find(unreadDecisionFilter(auth)).sort({ decidedAt: -1 }).limit(20).lean();
+  const names = new Map([[auth.membershipId, `${auth.firstName} ${auth.lastName}`]]);
+  return rows.map((l) => toLeaveView(l as StaffLeave & { _id: string }, names));
+}
+
+/** POST /staff/notifications/read — je marque mes decisions comme lues (jamais celles d'un autre). */
+export async function markLeaveNotificationsRead(auth: OrganizationAuthContext): Promise<{ marked: number }> {
+  const done = await StaffLeaveModel.updateMany(unreadDecisionFilter(auth), { $set: { decisionSeenAt: new Date() } });
+  return { marked: done.modifiedCount };
 }

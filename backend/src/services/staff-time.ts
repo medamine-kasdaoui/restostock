@@ -125,7 +125,7 @@ export async function clockOut(auth: OrganizationAuthContext): Promise<EntryView
   const done = await StaffTimeEntryModel.findOneAndUpdate(
     { organizationId: auth.organizationId, membershipId, open: true },
     { $set: { clockOutAt: now, open: false } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!done) throw Errors.conflict('NOT_CLOCKED_IN', "Aucune session de pointage en cours : pointez d'abord votre arrivée.");
   return toEntryView(done as StaffTimeEntry & { _id: string }, new Map([[membershipId, `${auth.firstName} ${auth.lastName}`]]), now);

@@ -9,7 +9,7 @@ const core = await import('data:text/javascript;base64,' + Buffer.from(js).toStr
 const {
   isDateStr, isTimeStr, addDays, weekStart, eachDate, daysInclusive, shiftMinutes, timesOverlap, rangesOverlap,
   zonedToUtc, dateInTz, findShiftConflict, isOnApprovedLeave, plannedMinutesByMember, workedMinutesByMember,
-  detectAnomalies, suggestPlanning, shiftEndDate,
+  detectAnomalies, suggestPlanning, computeLeaveImpact, shiftEndDate,
 } = core;
 
 const TZ = 'Africa/Tunis'; // UTC+1 toute l'annee
@@ -191,4 +191,53 @@ test('service de nuit : fin le lendemain, chevauchements entre deux jours', () =
   assert.deepEqual(types, []);
   const after = detectAnomalies({ shifts: night, entries: [], leaves: [], timeZone: TZ, now: zonedToUtc('2026-11-01', '03:00', TZ) }).map((a) => a.type);
   assert.deepEqual(after, ['NO_SHOW']);
+});
+
+test('impact d\'un conge : equipe a decouvert, couverture par un collegue, conges deja pris', () => {
+  const members = [
+    { membershipId: 'c1', position: 'CUISINE' }, { membershipId: 'c2', position: 'CUISINE' },
+    { membershipId: 's1', position: 'SALLE' }, { membershipId: 's2', position: 'SALLE' },
+  ];
+  const sh = (id, m, date, a, b, position) => ({ id, membershipId: m, date, startTime: a, endTime: b, position, status: 'PLANNED' });
+  const shifts = [
+    sh('a', 'c1', '2026-11-10', '11:00', '15:00', 'CUISINE'),   // c2 est la aussi -> couvert
+    sh('b', 'c2', '2026-11-10', '11:00', '15:00', 'CUISINE'),
+    sh('c', 'c1', '2026-11-11', '18:00', '23:00', 'CUISINE'),   // personne d'autre -> a decouvert
+    sh('d', 'c1', '2026-11-20', '11:00', '15:00', 'CUISINE'),   // hors periode
+    { ...sh('e', 'c1', '2026-11-10', '16:00', '17:00', 'CUISINE'), status: 'CANCELLED' }, // annule : ignore
+  ];
+  const leave = { membershipId: 'c1', startDate: '2026-11-10', endDate: '2026-11-11' };
+  const r = computeLeaveImpact({ leave, requesterPosition: 'CUISINE', shifts, leaves: [], members });
+  assert.equal(r.shifts.length, 2, 'seulement les services planifies de la periode');
+  assert.deepEqual(r.shifts.map((s) => [s.id, s.coveredBy, s.uncovered]), [['a', 1, false], ['c', 0, true]]);
+  assert.equal(r.uncoveredCount, 1);
+  assert.equal(r.level, 'CRITIQUE');
+
+  // Le collegue est lui-meme en conge valide le 10 : le service a n'est plus couvert.
+  const off = [{ membershipId: 'c2', startDate: '2026-11-10', endDate: '2026-11-10', status: 'APPROVED' }];
+  const r2 = computeLeaveImpact({ leave, requesterPosition: 'CUISINE', shifts, leaves: off, members });
+  assert.equal(r2.shifts[0].coveredBy, 0);
+  assert.equal(r2.uncoveredCount, 2);
+  assert.equal(r2.sameRoleOff.length, 1);
+
+  // Aucun service ni collegue absent : rien a signaler.
+  const calm = computeLeaveImpact({ leave: { membershipId: 's1', startDate: '2026-12-01', endDate: '2026-12-02' }, requesterPosition: 'SALLE', shifts, leaves: [], members });
+  assert.equal(calm.level, 'OK');
+  assert.deepEqual(calm.shifts, []);
+
+  // Service couvert mais a reaffecter : simple attention. Une demande concurrente du meme poste est signalee.
+  const covered = computeLeaveImpact({
+    leave: { membershipId: 'c1', startDate: '2026-11-10', endDate: '2026-11-10' }, requesterPosition: 'CUISINE', shifts,
+    leaves: [{ membershipId: 'c2', startDate: '2026-11-09', endDate: '2026-11-10', status: 'PENDING' }], members,
+  });
+  assert.equal(covered.level, 'ATTENTION');
+  assert.equal(covered.pendingOverlaps.length, 1);
+  assert.equal(covered.pendingOverlaps[0].samePosition, true);
+  // La moitie de l'equipe absente le meme jour : attention meme sans service.
+  const crowd = computeLeaveImpact({
+    leave: { membershipId: 's1', startDate: '2026-12-01', endDate: '2026-12-01' }, requesterPosition: 'SALLE', shifts: [],
+    leaves: [{ membershipId: 'c1', startDate: '2026-12-01', endDate: '2026-12-01', status: 'APPROVED' }, { membershipId: 'c2', startDate: '2026-12-01', endDate: '2026-12-01', status: 'APPROVED' }], members,
+  });
+  assert.equal(crowd.peakAbsent, 3);
+  assert.equal(crowd.level, 'ATTENTION');
 });

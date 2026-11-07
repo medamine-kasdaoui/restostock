@@ -454,3 +454,117 @@ export function suggestPlanning(input: {
   }
   return { proposals, unfilled };
 }
+
+/* ------------------------------------------------------------------ */
+/* Impact d'une demande de conge (aide a la decision du patron)        */
+/* ------------------------------------------------------------------ */
+
+export type ImpactLevel = 'OK' | 'ATTENTION' | 'CRITIQUE';
+
+export interface ImpactShift {
+  id: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  position: string;
+  slot: string | null;
+  /** Collegues du meme poste deja planifies sur ce creneau (hors personnes en conge valide ce jour-la). */
+  coveredBy: number;
+  /** Personne d'autre pour tenir ce poste sur ce creneau : l'equipe serait a decouvert. */
+  uncovered: boolean;
+}
+
+export interface LeaveImpact {
+  level: ImpactLevel;
+  shifts: ImpactShift[];
+  uncoveredCount: number;
+  /** Collegues du meme poste deja en conge (valide) pendant la periode. */
+  sameRoleOff: { membershipId: string; startDate: string; endDate: string }[];
+  /** Autres demandes en attente qui touchent la meme periode. */
+  pendingOverlaps: { membershipId: string; startDate: string; endDate: string; samePosition: boolean }[];
+  /** Plus grand nombre de personnes absentes le meme jour, cette demande comprise. */
+  peakAbsent: number;
+  headcount: number;
+}
+
+/**
+ * Calcule, SANS rien modifier, ce qui change si la demande est validee.
+ * Fonction pure : memes entrees, memes sorties (testable sans base de donnees).
+ */
+export function computeLeaveImpact(input: {
+  leave: { membershipId: string; startDate: string; endDate: string };
+  requesterPosition: string;
+  /** Services planifies (statut PLANNED) de TOUTE l'equipe sur la periode. */
+  shifts: readonly (ShiftLike & { slot?: string | null })[];
+  /** Autres demandes (validees ou en attente) qui touchent la periode, sans la demande etudiee. */
+  leaves: readonly LeaveLike[];
+  /** Personnel actif et pointe : identifiant + poste. */
+  members: readonly { membershipId: string; position: string }[];
+}): LeaveImpact {
+  const { leave, requesterPosition, shifts, leaves, members } = input;
+  const positionOf = new Map(members.map((m) => [m.membershipId, m.position]));
+  const dates = eachDate(leave.startDate, leave.endDate);
+
+  const mine = shifts
+    .filter((s) => s.status === ShiftStatus.PLANNED && s.membershipId === leave.membershipId && s.date >= leave.startDate && s.date <= leave.endDate)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+
+  const impactShifts: ImpactShift[] = mine.map((s) => {
+    const position = s.position ?? requesterPosition;
+    const coveredBy = shifts.filter(
+      (o) =>
+        o.status === ShiftStatus.PLANNED &&
+        o.membershipId !== leave.membershipId &&
+        (o.position ?? positionOf.get(o.membershipId)) === position &&
+        // Comparaison en minutes absolues : un service de nuit deborde sur le lendemain.
+        absoluteRange(o)[0] < absoluteRange(s)[1] &&
+        absoluteRange(s)[0] < absoluteRange(o)[1] &&
+        !isOnApprovedLeave(leaves, o.membershipId, s.date),
+    ).length;
+    return {
+      id: idOf(s),
+      date: s.date,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      position,
+      slot: s.slot ?? null,
+      coveredBy,
+      uncovered: coveredBy === 0,
+    };
+  });
+
+  const sameRoleOff = leaves
+    .filter(
+      (l) =>
+        l.status === LeaveStatus.APPROVED &&
+        l.membershipId !== leave.membershipId &&
+        positionOf.get(l.membershipId) === requesterPosition &&
+        rangesOverlap(l.startDate, l.endDate, leave.startDate, leave.endDate),
+    )
+    .map((l) => ({ membershipId: l.membershipId, startDate: l.startDate, endDate: l.endDate }));
+
+  const pendingOverlaps = leaves
+    .filter((l) => l.status === LeaveStatus.PENDING && l.membershipId !== leave.membershipId && rangesOverlap(l.startDate, l.endDate, leave.startDate, leave.endDate))
+    .map((l) => ({
+      membershipId: l.membershipId,
+      startDate: l.startDate,
+      endDate: l.endDate,
+      samePosition: positionOf.get(l.membershipId) === requesterPosition,
+    }));
+
+  let peakAbsent = 1;
+  for (const d of dates) {
+    const others = new Set(
+      leaves.filter((l) => l.status === LeaveStatus.APPROVED && l.membershipId !== leave.membershipId && l.startDate <= d && d <= l.endDate).map((l) => l.membershipId),
+    ).size;
+    peakAbsent = Math.max(peakAbsent, others + 1);
+  }
+
+  const uncoveredCount = impactShifts.filter((s) => s.uncovered).length;
+  const headcount = members.length;
+  let level: ImpactLevel = 'OK';
+  if (uncoveredCount > 0) level = 'CRITIQUE';
+  else if (impactShifts.length > 0 || sameRoleOff.length > 0 || pendingOverlaps.some((p) => p.samePosition) || (headcount > 1 && peakAbsent * 2 > headcount)) level = 'ATTENTION';
+
+  return { level, shifts: impactShifts, uncoveredCount, sameRoleOff, pendingOverlaps, peakAbsent, headcount };
+}

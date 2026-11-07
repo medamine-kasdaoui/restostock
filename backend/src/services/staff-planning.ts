@@ -313,7 +313,7 @@ export async function cancelShift(auth: OrganizationAuthContext, id: string, req
   const done = await StaffShiftModel.findOneAndUpdate(
     { _id: id, organizationId: auth.organizationId, status: ShiftStatus.PLANNED },
     { $set: { status: ShiftStatus.CANCELLED } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!done) {
     const exists = await StaffShiftModel.exists({ _id: id, organizationId: auth.organizationId });

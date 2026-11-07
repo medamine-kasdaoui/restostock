@@ -11,3 +11,6 @@ next-env.d.ts
 .demo-accounts.json
 
 .local-mongo/
+
+# Cle de compte de service Firebase : jamais dans git
+firebase-service-account*.json

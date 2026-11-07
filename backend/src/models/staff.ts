@@ -89,6 +89,8 @@ export const StaffLeaveSchema = new Schema(
     decidedByName: { type: String, maxlength: 170, default: null },
     decidedAt: { type: Date, default: null },
     decisionNote: { type: String, maxlength: 300, default: null },
+    // Quand l'employe a vu la decision (null = notification non lue).
+    decisionSeenAt: { type: Date, default: null },
   },
   { timestamps: true, collection: 'staff_leaves', toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );
