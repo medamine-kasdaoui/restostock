@@ -15,6 +15,7 @@ const PATHS: Record<IconName, string> = {
   cart: "M7 18a2 2 0 1 0 2 2 2 2 0 0 0-2-2Zm10 0a2 2 0 1 0 2 2 2 2 0 0 0-2-2ZM5.2 4H2V2h4.6l.9 2H21l-3.6 8.5a2 2 0 0 1-1.8 1.2H8.1l-.9 1.6V16H19v2H5v-3.2L6.6 12 5.2 4Z",
   store: "M4 4h16l1 5a3 3 0 0 1-2 2.8V20H5v-8.2A3 3 0 0 1 3 9l1-5Zm3 9v5h4v-5H7Zm6 0v5h4v-5h-4Z",
   chart: "M3 3h2v16h16v2H3V3Zm4 10h3v4H7v-4Zm5-5h3v9h-3V8Zm5-3h3v12h-3V5Z",
+  queue: "M4 4h16v16H4V4Zm4 4h8v2H8V8Zm0 4h8v2H8v-2Zm0 4h5v2H8v-2Z",
   menu: "M3 6h18v2H3V6Zm0 5h18v2H3v-2Zm0 5h18v2H3v-2Z",
   logout: "M10 17v-3H3v-4h7V7l5 5-5 5Zm4-14h6a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-6v-2h5V5h-5V3Z",
   plus: "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z",

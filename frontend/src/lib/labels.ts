@@ -103,7 +103,62 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
 export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   CASH: "Espèces",
   ONLINE: "Paiement en ligne",
+  CASH_ON_DELIVERY: "Espèces à la livraison",
 };
+
+/** Choix de paiement exprime PAR LE CLIENT a la commande. */
+export const PAYMENT_CHOICE_LABELS: Record<string, string> = {
+  ONLINE: "Paiement en ligne",
+  CASH_ON_DELIVERY: "Espèces à la livraison",
+};
+
+/** Statut du reglement d'une commande. */
+export const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  DUE: "Non payé",
+  PARTIAL: "Partiellement payé",
+  PAID: "Payé",
+  REFUND_PENDING: "Remboursement en cours",
+  REFUNDED: "Remboursé",
+};
+
+/** Statuts de commande (meme codes que le backend, libelles proches du cahier). */
+export const ORDER_STATUS_LABELS: Record<string, string> = {
+  PENDING: "En attente",
+  ACCEPTED: "Confirmée",
+  REJECTED: "Refusée",
+  EXPIRED: "Expirée",
+  IN_PREPARATION: "En préparation",
+  READY: "Prête",
+  OUT_FOR_DELIVERY: "En livraison",
+  COMPLETED: "Livrée",
+  CANCELLED_BEFORE_PREPARATION: "Annulée",
+  CANCELLED_AFTER_PREPARATION: "Annulée",
+};
+
+/** Statuts de reservation de table. */
+export const RESERVATION_STATUS_LABELS: Record<string, string> = {
+  PENDING: "En attente",
+  CONFIRMED: "Confirmée",
+  REJECTED: "Refusée",
+  CANCELLED: "Annulée",
+  COMPLETED: "Terminée",
+};
+
+export const CHANNEL_LABELS: Record<string, string> = {
+  TABLE: "Sur place",
+  COUNTER: "Au comptoir",
+  PICKUP: "À emporter",
+  DELIVERY: "Livraison",
+};
+
+/** Ton du Badge associe a un statut de commande / reservation / paiement. */
+export function stateTone(status: string): "success" | "warning" | "danger" | "neutral" | "info" {
+  if (["PAID", "COMPLETED", "CONFIRMED", "READY"].includes(status)) return "success";
+  if (["PENDING", "IN_PREPARATION", "PARTIAL", "OUT_FOR_DELIVERY"].includes(status)) return "warning";
+  if (["REJECTED", "CANCELLED", "CANCELLED_BEFORE_PREPARATION", "CANCELLED_AFTER_PREPARATION", "EXPIRED", "FAILED"].includes(status)) return "danger";
+  if (["ACCEPTED"].includes(status)) return "info";
+  return "neutral";
+}
 
 export const DAY_LABELS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 

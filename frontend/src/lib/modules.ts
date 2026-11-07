@@ -1,6 +1,6 @@
 import { Permission } from "./permissions";
 
-export type ModuleIcon = "box" | "chef" | "cart" | "store" | "chart" | "users";
+export type ModuleIcon = "box" | "chef" | "cart" | "store" | "chart" | "users" | "queue";
 
 /**
  * Modules metier des membres 2 a 6. Source unique utilisee par :
@@ -59,6 +59,15 @@ export const MODULES: AppModule[] = [
     tagline: "De la commande à la livraison",
     icon: "cart",
     anyOf: [Permission.ORDERS_TAKE, Permission.ORDERS_KITCHEN, Permission.DELIVERY_HANDLE],
+  },
+  {
+    id: "attente",
+    member: 7,
+    href: "/attente",
+    title: "File d'attente",
+    tagline: "Accueil, tables et appels des clients",
+    icon: "queue",
+    anyOf: [Permission.QUEUE_MANAGE],
   },
   {
     id: "marketplace",

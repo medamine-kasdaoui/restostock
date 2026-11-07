@@ -1,4 +1,5 @@
 import { RegistrationNotification } from "@/components/onboarding/RegistrationNotification";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import type { ReactNode } from "react";
 import { navFor } from "@/lib/navigation";
 import type { MeResponse } from "@/lib/types";
@@ -33,6 +34,10 @@ export function AppShell({ me, children }: { me: MeResponse; children: ReactNode
           </p>
         </div>
         {me.user.isPlatformAdmin && <div className="mt-4"><RegistrationNotification /></div>}
+        {/* Module notifications (equipe) : commandes, reservations, alertes de stock... */}
+        <div className="mt-4">
+          <NotificationBell scope="staff" variant="row" align="left" />
+        </div>
         <div className="mt-4 -mx-1 flex-1 overflow-y-auto px-1">
           <SideNav items={items} />
         </div>
@@ -46,6 +51,7 @@ export function AppShell({ me, children }: { me: MeResponse; children: ReactNode
             <p className="truncate text-sm font-semibold text-slate-900">{context}</p>
             <p className="truncate text-xs text-slate-600">{me.user.roleLabel}</p>
           </div>
+          <NotificationBell scope="staff" />
           {me.user.isPlatformAdmin && <RegistrationNotification />}
         </header>
         {/* pb-24 : laisse la place a la barre du bas sur telephone. */}

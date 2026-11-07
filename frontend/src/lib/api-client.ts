@@ -140,8 +140,9 @@ async function toResult<T>(res: Response, path: string): Promise<T> {
       await clearPrivateOfflineCache();
       clearOfflineScope();
       // Rechargement complet volontaire : on ne garde rien de la session expiree.
+      // Espace client vs app d'equipe : chacun retourne sur SA page de connexion.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign("/connexion?expire=1");
+      window.location.assign(path.startsWith("/client/") ? "/client/connexion?expire=1" : "/connexion?expire=1");
     }
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     if (code === "PASSWORD_CHANGE_REQUIRED") window.location.assign("/mot-de-passe");

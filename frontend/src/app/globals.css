@@ -1,15 +1,21 @@
 @import "tailwindcss";
 
-/* Couleurs de la marque, utilisables en classes Tailwind : bg-brand-600, text-brand-700... */
+/* Couleurs de la marque (vert de la maquette RestoStock), utilisables en
+   classes Tailwind : bg-brand-600, text-brand-700...
+   L'espace menu (/m/*) est epargne : il fige ses anciennes valeurs teal dans
+   ses propres classes pour rester visuellement identique. */
 @theme {
-  --color-brand-50: #f0fdfa;
-  --color-brand-100: #ccfbf1;
-  --color-brand-200: #99f6e4;
-  --color-brand-500: #14b8a6;
-  --color-brand-600: #0d9488;
-  --color-brand-700: #0f766e;
-  --color-brand-800: #115e59;
-  --color-brand-900: #134e4a;
+  --color-brand-50: #f0fdf4;
+  --color-brand-100: #dcfce7;
+  --color-brand-200: #bbf7d0;
+  --color-brand-300: #86efac;
+  --color-brand-400: #4ade80;
+  --color-brand-500: #22c55e;
+  --color-brand-600: #16a34a;
+  --color-brand-700: #15803d;
+  --color-brand-800: #166534;
+  --color-brand-900: #14532d;
+  --color-brand-950: #052e16;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 

@@ -1,0 +1,14 @@
+export type OrderStatusTab = { id: string; label: string; statuses: string[] };
+export function orderTabsForRole(role: string): OrderStatusTab[];
+export function orderBelongsToTab(order: { status: string; paymentStatus?: string }, group: OrderStatusTab, role: string): boolean;
+export function roleCanSeeFinance(role: string): boolean;
+export function roleCanSeeDeliveryDetails(role: string): boolean;
+export function isOrderLate(order: { status: string; createdAt: string; estimatedPreparationMinutes: number }, now?: number): boolean;
+export function canAssignDelivery(status: string): boolean;
+export function channelDisplayLabel(channel: string, tableLabel?: string | null): string;
+export function orderActionLabel(action: string, role: string): string;
+export function formatOrderReference(dailyNumber: number, businessDate?: string | null): string;
+export function rejectionTrackingMessage(status: string, reason?: string | null): string | null;
+export function closureTrackingReason(closureReason?: string | null, events?: Array<{ toStatus?: string; reason?: string | null }>): string | null;
+export function normalizeRequiredReason(value: string): string;
+export function isClosureReasonIncomplete(value: string): boolean;
