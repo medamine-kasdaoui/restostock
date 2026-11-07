@@ -3,12 +3,27 @@ import type { OrganizationAuthContext } from '../lib/auth-context';
 import { AuditAction } from '../lib/audit-actions';
 import { AppError, Errors } from '../lib/errors';
 import { clientIp } from '../lib/request-info';
-import { ShiftStatus, StaffPosition, dateInTz, minutesBetween, shiftMinutes, type ServiceSlot } from '../lib/staff-core';
+import {
+  LeaveStatus,
+  LeaveType,
+  ShiftStatus,
+  StaffPosition,
+  addDays,
+  dateInTz,
+  hoursFr,
+  leaveDaysWithin,
+  minutesBetween,
+  plannedMinutesByMember,
+  shiftMinutes,
+  toCsv,
+  workedMinutesByMember,
+  type ServiceSlot,
+} from '../lib/staff-core';
 import type { CorrectTimeEntryDto, RangeQueryDto } from '../dto/staff.dto';
-import { StaffShiftModel, StaffTimeEntryModel, type StaffTimeEntry } from '../models/staff';
+import { StaffLeaveModel, StaffShiftModel, StaffTimeEntryModel, type StaffTimeEntry } from '../models/staff';
 import { recordAudit } from './audit';
 import { Permission } from '../lib/permissions';
-import { loadTeam, orgTimezone, requireMember } from './staff';
+import { isClockedRole, loadTeam, orgTimezone, requireMember } from './staff';
 import { assertRange, visibleMembership, type ShiftView } from './staff-planning';
 import { isDuplicateKey } from './transaction';
 
@@ -217,4 +232,52 @@ export async function correctEntry(
   });
   const updated = await StaffTimeEntryModel.findOne({ _id: id, organizationId: auth.organizationId }).lean();
   return toEntryView(updated as StaffTimeEntry & { _id: string }, new Map([[member.membershipId, member.name]]), now);
+}
+
+/**
+ * GET /staff/time/export?month=AAAA-MM — heures du mois par employe, en CSV pour la paie (STAFF_MANAGE).
+ * Une ligne par personne qui pointe (le patron ne pointe pas) : planifie, pointe, ecart et jours d'absence.
+ */
+export async function exportMonthHours(auth: OrganizationAuthContext, month: string, req: NextRequest): Promise<string> {
+  const from = `${month}-01`;
+  const to = addDays(addDays(from, 31).slice(0, 8) + '01', -1);
+  const filter = { organizationId: auth.organizationId, date: { $gte: from, $lte: to } };
+  const [team, shifts, entries, leaves] = await Promise.all([
+    loadTeam(auth.organizationId),
+    StaffShiftModel.find({ ...filter, status: ShiftStatus.PLANNED }).lean(),
+    StaffTimeEntryModel.find(filter).lean(),
+    StaffLeaveModel.find({ organizationId: auth.organizationId, status: LeaveStatus.APPROVED, startDate: { $lte: to }, endDate: { $gte: from } }).lean(),
+  ]);
+  const planned = plannedMinutesByMember(shifts);
+  const worked = workedMinutesByMember(entries.map((e) => ({ ...e, clockOutAt: e.clockOutAt ?? null })), new Date());
+  const leaveDays = (membershipId: string, type: string) =>
+    leaves.filter((l) => l.membershipId === membershipId && l.type === type).reduce((n, l) => n + leaveDaysWithin(l, from, to), 0);
+
+  const rows: (string | number)[][] = [[
+    'Employé', 'Rôle', 'Contrat (h/sem.)', 'Heures planifiées', 'Heures pointées', 'Écart (h)',
+    'Jours travaillés', 'Congés payés (j)', 'Maladie (j)', 'Autres absences (j)', 'Pointages corrigés',
+  ]];
+  for (const m of team.filter((t) => isClockedRole(t.role))) {
+    const mine = entries.filter((e) => e.membershipId === m.membershipId);
+    const p = planned.get(m.membershipId) ?? 0;
+    const w = worked.get(m.membershipId) ?? 0;
+    rows.push([
+      m.name, m.roleLabel, m.weeklyHours, hoursFr(p), hoursFr(w), hoursFr(w - p),
+      new Set(mine.map((e) => e.date)).size,
+      leaveDays(m.membershipId, LeaveType.CONGE_PAYE),
+      leaveDays(m.membershipId, LeaveType.MALADIE),
+      leaveDays(m.membershipId, LeaveType.SANS_SOLDE) + leaveDays(m.membershipId, LeaveType.AUTRE),
+      mine.filter((e) => e.correctionNote).length,
+    ]);
+  }
+  await recordAudit({
+    auth,
+    organizationId: auth.organizationId,
+    action: AuditAction.STAFF_HOURS_EXPORTED,
+    target: { type: 'StaffHours', id: month, label: `Heures ${month}` },
+    details: { month, rows: rows.length - 1 },
+    ip: clientIp(req),
+  });
+  // BOM : Excel ouvre le fichier en UTF-8 (accents corrects).
+  return '﻿' + toCsv(rows);
 }

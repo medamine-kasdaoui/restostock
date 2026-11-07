@@ -41,6 +41,12 @@ export class StaffProfileDto {
   weeklyHours: number;
 
   @IsOptional()
+  @IsInt({ message: "Le nombre de jours de congé doit être un nombre entier." })
+  @Min(0, { message: "Le nombre de jours de congé ne peut pas être négatif." })
+  @Max(60, { message: "Le nombre de jours de congé ne peut pas dépasser 60." })
+  annualLeaveDays?: number;
+
+  @IsOptional()
   @IsString()
   @MaxLength(500, { message: 'Les notes sont trop longues (500 caractères maximum).' })
   notes?: string;
@@ -208,4 +214,10 @@ export class SuggestPlanningDto {
   @ValidateNested({ each: true })
   @Type(() => PlanningNeedDto)
   needs: PlanningNeedDto[];
+}
+
+/** Export des heures d'un mois : « AAAA-MM ». */
+export class MonthQueryDto {
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'Mois invalide (format AAAA-MM).' })
+  month: string;
 }

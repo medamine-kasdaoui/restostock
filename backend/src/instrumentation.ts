@@ -7,6 +7,18 @@
 import 'reflect-metadata';
 
 export async function register(): Promise<void> {
-  // Rien d'autre a faire : le simple import ci-dessus suffit. Ce hook existe
-  // pour que Next.js execute le fichier au démarrage du runtime serveur.
+  // Rappels de pointage : verification chaque minute, seulement cote Node (pas en Edge).
+  // CLOCK_IN_REMINDERS=false les coupe (ex. plusieurs serveurs : un seul suffit).
+  if (process.env.NEXT_RUNTIME !== 'nodejs' || process.env.CLOCK_IN_REMINDERS === 'false') return;
+  const g = globalThis as { __clockInReminders?: NodeJS.Timeout };
+  if (g.__clockInReminders) return; // rechargement a chaud en developpement : un seul minuteur
+  const { sendClockInReminders } = await import('./services/staff-reminders');
+  let running = false;
+  g.__clockInReminders = setInterval(() => {
+    if (running) return;
+    running = true;
+    sendClockInReminders()
+      .catch((e) => console.error('[rappels] echec :', (e as Error).message))
+      .finally(() => { running = false; });
+  }, 60_000);
 }

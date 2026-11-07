@@ -47,6 +47,7 @@ export interface ProfileView {
   contractType: ContractType;
   hireDate: string | null;
   weeklyHours: number;
+  annualLeaveDays: number | null;
   notes: string | null;
 }
 
@@ -67,6 +68,8 @@ export interface TeamMemberView {
   /** Poste utilise par le planning : celui de la fiche, sinon deduit du role. */
   position: StaffPosition;
   weeklyHours: number;
+  /** Jours de conge paye par an : ceux de la fiche, sinon la valeur par defaut. */
+  annualLeaveDays: number;
 }
 
 export interface TeamMember extends TeamMemberView {
@@ -101,6 +104,7 @@ export async function loadTeam(organizationId: string): Promise<TeamMember[]> {
           contractType: p.contractType as ContractType,
           hireDate: p.hireDate ?? null,
           weeklyHours: p.weeklyHours,
+          annualLeaveDays: p.annualLeaveDays ?? null,
           notes: p.notes ?? null,
         }
       : null;
@@ -119,6 +123,7 @@ export async function loadTeam(organizationId: string): Promise<TeamMember[]> {
       profile,
       position: profile?.position ?? DEFAULT_POSITION[m.role] ?? StaffPosition.SALLE,
       weeklyHours: profile?.weeklyHours ?? STAFF_RULES.defaultWeeklyHours,
+      annualLeaveDays: profile?.annualLeaveDays ?? STAFF_RULES.defaultAnnualLeaveDays,
     });
   }
   return out.sort((a, b) => a.lastName.localeCompare(b.lastName, 'fr') || a.firstName.localeCompare(b.firstName, 'fr'));
@@ -170,6 +175,7 @@ export async function saveProfile(
     contractType: dto.contractType,
     hireDate: dto.hireDate ?? null,
     weeklyHours: dto.weeklyHours,
+    annualLeaveDays: dto.annualLeaveDays ?? null,
     notes: dto.notes?.trim() || null,
   };
   const filter = { organizationId: auth.organizationId, membershipId };

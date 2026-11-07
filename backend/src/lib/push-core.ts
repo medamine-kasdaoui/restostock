@@ -65,3 +65,12 @@ export function normalizePlatform(value: unknown): PushPlatform {
 
 /** Identifiant du canal de notification Android cree par l'application. */
 export const ANDROID_CHANNEL_ID = 'restostock-equipe';
+
+/** Pour l'employe : son service a commence et il n'a pas pointe son arrivee. */
+export function clockInReminderMessage(input: { startTime: string }): PushMessage {
+  return {
+    title: 'Pensez à pointer',
+    body: `Votre service de ${input.startTime} a commencé : pointez votre arrivée.`,
+    url: '/personnel',
+  };
+}

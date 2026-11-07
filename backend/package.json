@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start -p 4200",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts && node --test tests/finance-core.test.mjs tests/finance-health.test.mjs tests/staff-core.test.mjs tests/push-core.test.mjs",
+    "test": "tsx --test tests/*.test.ts && node --test tests/finance-core.test.mjs tests/finance-health.test.mjs tests/staff-core.test.mjs tests/push-core.test.mjs tests/staff-extras.test.mjs",
     "push:check": "node scripts/check-push.cjs",
     "mail:recovery": "tsx scripts/process-password-recovery.ts",
     "seed:all": "tsx scripts/seed-all.ts",

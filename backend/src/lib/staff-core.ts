@@ -68,6 +68,11 @@ export const STAFF_RULES = {
   /** On accepte un pointage d'arrivee jusqu'a 2 h avant le debut du service. */
   earlyClockInMinutes: 120,
   defaultWeeklyHours: 40,
+  /** Jours de conge paye par an quand la fiche ne precise rien (2 jours par mois). */
+  defaultAnnualLeaveDays: 24,
+  /** Rappel de pointage : envoye entre 10 min et 1 h apres le debut du service. */
+  reminderAfterMinutes: 10,
+  reminderWindowMinutes: 60,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -567,4 +572,81 @@ export function computeLeaveImpact(input: {
   else if (impactShifts.length > 0 || sameRoleOff.length > 0 || pendingOverlaps.some((p) => p.samePosition) || (headcount > 1 && peakAbsent * 2 > headcount)) level = 'ATTENTION';
 
   return { level, shifts: impactShifts, uncoveredCount, sameRoleOff, pendingOverlaps, peakAbsent, headcount };
+}
+
+// ---------------------------------------------------------------------------
+// Solde de conges payes
+// ---------------------------------------------------------------------------
+
+export interface LeaveBalance {
+  year: number;
+  /** Jours de conge paye accordes pour l'annee. */
+  allowance: number;
+  /** Jours deja valides. */
+  used: number;
+  /** Jours demandes, en attente de decision (deja reserves). */
+  pending: number;
+  /** allowance - used - pending (jamais negatif a l'affichage). */
+  remaining: number;
+}
+
+/**
+ * Solde de conges payes d'une personne pour une annee. Seuls les conges payes comptent
+ * (la maladie et le sans solde ne consomment pas le solde). Les demandes en attente sont
+ * deja deduites : on ne peut pas demander deux fois les memes jours.
+ * shortcut: un conge est compte sur l'annee de son debut, a decouper par annee si besoin.
+ */
+export function paidLeaveBalance(
+  leaves: readonly (LeaveLike & { type: string; days: number })[],
+  membershipId: string,
+  allowance: number,
+  year: number,
+): LeaveBalance {
+  let used = 0;
+  let pending = 0;
+  for (const l of leaves) {
+    if (l.membershipId !== membershipId || l.type !== LeaveType.CONGE_PAYE || Number(l.startDate.slice(0, 4)) !== year) continue;
+    if (l.status === LeaveStatus.APPROVED) used += l.days;
+    else if (l.status === LeaveStatus.PENDING) pending += l.days;
+  }
+  return { year, allowance, used, pending, remaining: Math.max(0, allowance - used - pending) };
+}
+
+// ---------------------------------------------------------------------------
+// Export mensuel des heures (paie)
+// ---------------------------------------------------------------------------
+
+/** Nombre de jours d'un conge compris dans la periode [from, to]. */
+export function leaveDaysWithin(leave: { startDate: string; endDate: string }, from: string, to: string): number {
+  const start = leave.startDate > from ? leave.startDate : from;
+  const end = leave.endDate < to ? leave.endDate : to;
+  return start > end ? 0 : daysInclusive(start, end);
+}
+
+/** « 750 » minutes -> « 12,50 » (heures decimales, virgule francaise pour Excel). */
+export function hoursFr(minutes: number): string {
+  return (Math.round((minutes / 60) * 100) / 100).toFixed(2).replace('.', ',');
+}
+
+/** Tableau -> CSV lisible par Excel en francais (separateur « ; », guillemets si besoin). */
+export function toCsv(rows: readonly (readonly (string | number)[])[]): string {
+  const cell = (v: string | number) => {
+    const s = String(v);
+    return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
+}
+
+// ---------------------------------------------------------------------------
+// Rappel de pointage
+// ---------------------------------------------------------------------------
+
+/**
+ * Vrai quand il faut rappeler a quelqu'un de pointer : son service a commence depuis au moins
+ * 10 minutes (moins d'une heure : au-dela le rappel n'a plus de sens) et il n'a pas pointe.
+ */
+export function isClockInReminderDue(input: { shiftStart: Date; now: Date; clockedIn: boolean }): boolean {
+  if (input.clockedIn) return false;
+  const late = (input.now.getTime() - input.shiftStart.getTime()) / 60_000;
+  return late >= STAFF_RULES.reminderAfterMinutes && late < STAFF_RULES.reminderWindowMinutes;
 }

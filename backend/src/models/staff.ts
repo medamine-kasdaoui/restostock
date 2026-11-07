@@ -22,6 +22,8 @@ export const StaffProfileSchema = new Schema(
     hireDate: { ...DATE, default: null },
     /** Volume hebdomadaire du contrat (heures) : plafond des propositions de planning. */
     weeklyHours: { type: Number, required: true, min: 1, max: 60, default: 40 },
+    /** Jours de conge paye accordes par an (null = valeur par defaut STAFF_RULES). */
+    annualLeaveDays: { type: Number, min: 0, max: 60, default: null },
     notes: { type: String, maxlength: 500, default: null },
   },
   { timestamps: true, collection: 'staff_profiles', toJSON: { virtuals: true }, toObject: { virtuals: true } },
@@ -42,6 +44,8 @@ export const StaffShiftSchema = new Schema(
     status: { type: String, enum: Object.values(ShiftStatus), default: ShiftStatus.PLANNED },
     note: { type: String, maxlength: 200, default: null },
     createdByUserId: { type: String, maxlength: 36, default: null },
+    /** Rappel « pensez a pointer » deja envoye (un seul par service). */
+    reminderSentAt: { type: Date, default: null },
   },
   { timestamps: true, collection: 'staff_shifts', toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );

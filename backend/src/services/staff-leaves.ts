@@ -12,14 +12,16 @@ import {
   dateInTz,
   daysInclusive,
   isDateStr,
+  paidLeaveBalance,
   rangesOverlap,
+  type LeaveBalance,
 } from '../lib/staff-core';
 import type { LeaveDecisionDto, LeaveRequestDto, LeavesQueryDto } from '../dto/staff.dto';
 import { StaffLeaveModel, StaffShiftModel, type StaffLeave } from '../models/staff';
 import { leaveDecisionMessage, leaveRequestMessage } from '../lib/push-core';
 import { recordAudit } from './audit';
 import { notifyMembership, notifyPatrons } from './push';
-import { loadTeam, orgTimezone } from './staff';
+import { loadTeam, orgTimezone, requireMember } from './staff';
 import { visibleMembership } from './staff-planning';
 
 export interface LeaveView {
@@ -136,6 +138,15 @@ export async function requestLeave(auth: OrganizationAuthContext, dto: LeaveRequ
       dto.type === LeaveType.MALADIE ? "Un arrêt maladie ne peut pas être déclaré plus de 30 jours après son début." : 'Un congé se demande à l\'avance : la date de début est passée.',
       { startDate: 'Date trop ancienne.' },
     );
+  }
+
+  if (dto.type === LeaveType.CONGE_PAYE) {
+    const member = await requireMember(auth.organizationId, membershipId);
+    const year = Number(dto.startDate.slice(0, 4));
+    const balance = await balanceOf(auth.organizationId, membershipId, member.annualLeaveDays, year);
+    if (days > balance.remaining) {
+      throw new AppError(400, 'VALIDATION_ERROR', `Solde insuffisant : il vous reste ${balance.remaining} jour(s) de congé payé pour ${year} (${days} demandé(s)).`, { endDate: 'Solde de congés insuffisant.' });
+    }
   }
 
   const overlap = await findOverlappingLeave(auth.organizationId, membershipId, dto);
@@ -301,4 +312,40 @@ export async function listLeaveNotifications(auth: OrganizationAuthContext): Pro
 export async function markLeaveNotificationsRead(auth: OrganizationAuthContext): Promise<{ marked: number }> {
   const done = await StaffLeaveModel.updateMany(unreadDecisionFilter(auth), { $set: { decisionSeenAt: new Date() } });
   return { marked: done.modifiedCount };
+}
+
+/**
+ * Solde de conges payes d'une personne (demandes en attente deja deduites).
+ * shortcut: deux demandes envoyees a la meme seconde peuvent depasser le solde ensemble ;
+ * le patron le voit au moment de valider. A verrouiller par personne si cela devient un probleme.
+ */
+async function balanceOf(organizationId: string, membershipId: string, allowance: number, year: number): Promise<LeaveBalance> {
+  const leaves = await StaffLeaveModel.find({
+    organizationId,
+    membershipId,
+    type: LeaveType.CONGE_PAYE,
+    status: { $in: [LeaveStatus.APPROVED, LeaveStatus.PENDING] },
+    startDate: { $gte: `${year}-01-01`, $lte: `${year}-12-31` },
+  }).lean();
+  return paidLeaveBalance(leaves, membershipId, allowance, year);
+}
+
+export interface LeaveBalanceView extends LeaveBalance {
+  membershipId: string;
+  memberName: string;
+}
+
+/** GET /staff/leaves/balances — soldes de l'annee (STAFF_SELF : le mien ; STAFF_READ : toute l'equipe). */
+export async function listLeaveBalances(auth: OrganizationAuthContext): Promise<LeaveBalanceView[]> {
+  const year = Number(dateInTz(new Date(), await orgTimezone(auth.organizationId)).slice(0, 4));
+  const only = visibleMembership(auth);
+  const team = (await loadTeam(auth.organizationId)).filter((m) => (only ? m.membershipId === only : m.role !== 'PATRON'));
+  const leaves = await StaffLeaveModel.find({
+    organizationId: auth.organizationId,
+    membershipId: { $in: team.map((m) => m.membershipId) },
+    type: LeaveType.CONGE_PAYE,
+    status: { $in: [LeaveStatus.APPROVED, LeaveStatus.PENDING] },
+    startDate: { $gte: `${year}-01-01`, $lte: `${year}-12-31` },
+  }).lean();
+  return team.map((m) => ({ membershipId: m.membershipId, memberName: m.name, ...paidLeaveBalance(leaves, m.membershipId, m.annualLeaveDays, year) }));
 }
