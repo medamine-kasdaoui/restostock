@@ -16,8 +16,10 @@ export function RegisterSW() {
       // Un Service Worker reste d'un "npm start" precedent servirait d'anciens
       // fichiers /_next/static en developpement (Cache First) : on le retire.
       void navigator.serviceWorker.getRegistrations().then(async (registrations) => {
-        if (!registrations.length) return;
-        await Promise.all(registrations.map((r) => r.unregister()));
+        // Le service worker des notifications push (Firebase) n'est pas un cache : on le garde.
+        const stale = registrations.filter((r) => ![r.active, r.waiting, r.installing].some((w) => w?.scriptURL.includes("firebase-messaging-sw")));
+        if (!stale.length) return;
+        await Promise.all(stale.map((r) => r.unregister()));
         const keys = await caches.keys();
         await Promise.all(keys.filter((k) => k.startsWith("restostock-")).map((k) => caches.delete(k)));
         window.location.reload();

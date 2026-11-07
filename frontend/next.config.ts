@@ -46,6 +46,14 @@ const nextConfig: NextConfig = {
         ],
       })),
       {
+        // Service worker des notifications push : meme regle que sw.js (jamais mis en cache).
+        source: "/firebase-messaging-sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+        ],
+      },
+      {
         // Le Service Worker ne doit jamais etre mis en cache par le navigateur,
         // sinon une correction mettrait des jours a arriver chez les utilisateurs.
         source: "/sw.js",

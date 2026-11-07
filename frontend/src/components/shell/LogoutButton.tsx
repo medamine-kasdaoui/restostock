@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { api } from "@/lib/api-client";
 import { clearPrivateOfflineCache } from "@/lib/pwa-cache";
+import { forgetPushOnThisDevice } from "@/lib/push-client";
 import { clearOfflineScope } from "@/lib/offline-outbox";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -16,6 +17,7 @@ export function LogoutButton({ variant = "ghost", label = "Se déconnecter" }: {
   const [loading, setLoading] = useState(false);
   async function logout() {
     setLoading(true);
+    await forgetPushOnThisDevice(); // avant la fin de session : la route exige d'etre connecte
     try {
       await api("/auth/logout", { method: "POST" });
     } catch {

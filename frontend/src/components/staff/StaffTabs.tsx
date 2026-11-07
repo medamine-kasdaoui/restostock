@@ -14,7 +14,7 @@ export function StaffTabs({ canRead }: { canRead: boolean }) {
     ...(canRead ? [{ href: "/personnel/equipe", label: "Équipe" }] : []),
   ];
   return (
-    <nav aria-label="Personnel et planning" className="mb-6 flex gap-2 overflow-x-auto pb-1">
+    <nav aria-label="Gestion de l'équipe" className="mb-6 flex gap-2 overflow-x-auto pb-1">
       {tabs.map((t) => {
         const active = t.href === "/personnel" ? pathname === t.href : pathname.startsWith(t.href);
         return (

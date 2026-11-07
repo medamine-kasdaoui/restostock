@@ -49,3 +49,13 @@ next-env.d.ts
 .vscode/
 
 .local-logs/
+
+# application Android (Capacitor) : le dossier android/ est genere par `npx cap add android`
+# On garde le code source mais jamais les cles Firebase ni les fichiers de build.
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/local.properties
+/android/app/google-services.json
+*.apk
+*.aab

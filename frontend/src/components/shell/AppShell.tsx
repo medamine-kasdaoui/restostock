@@ -6,6 +6,7 @@ import { Logo } from "./Logo";
 import { LogoutButton } from "./LogoutButton";
 import { BottomNav, SideNav } from "./NavLinks";
 import { OfflineSyncRuntime } from "@/components/pwa/OfflineSyncRuntime";
+import { NativePushRuntime } from "@/components/pwa/NativePushRuntime";
 
 /**
  * App Shell (chapitre 2) : structure fixe (en-tete + navigation) autour d'une
@@ -49,6 +50,7 @@ export function AppShell({ me, children }: { me: MeResponse; children: ReactNode
         </header>
         {/* pb-24 : laisse la place a la barre du bas sur telephone. */}
         <main id="contenu" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-8">
+          <NativePushRuntime key={me.user.userId} />
           {children}
         </main>
       </div>

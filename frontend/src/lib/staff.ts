@@ -1,5 +1,5 @@
 /**
- * Module Personnel et planning (membre 1) — types de l'API, libelles et petits outils de dates.
+ * Module Gestion de l'équipe (membre 1) — types de l'API, libelles et petits outils de dates.
  * Les dates sont des chaines "AAAA-MM-JJ" et les heures "HH:MM" dans le fuseau du restaurant ;
  * les pointages sont de vrais instants (ISO). Les regles metier restent dans le backend.
  */
@@ -187,6 +187,31 @@ export interface SuggestionResponse {
   perMember: { membershipId: string; name: string; addedMinutes: number; totalMinutes: number; contractMinutes: number }[];
   mode: "regles";
 }
+
+export type ImpactLevel = "OK" | "ATTENTION" | "CRITIQUE";
+
+export interface LeaveImpactResponse {
+  leaveId: string;
+  memberName: string;
+  position: StaffPosition;
+  startDate: string;
+  endDate: string;
+  days: number;
+  level: ImpactLevel;
+  shifts: { id: string; date: string; startTime: string; endTime: string; position: StaffPosition; slot: ServiceSlot | null; coveredBy: number; uncovered: boolean }[];
+  uncoveredCount: number;
+  sameRoleOff: { name: string; startDate: string; endDate: string }[];
+  pendingOverlaps: { name: string; startDate: string; endDate: string; samePosition: boolean }[];
+  peakAbsent: number;
+  headcount: number;
+  summary: { text: string; mode: "ia" | "regles" };
+}
+
+export const IMPACT_LABELS: Record<ImpactLevel, string> = {
+  OK: "Aucun impact",
+  ATTENTION: "À surveiller",
+  CRITIQUE: "Équipe à découvert",
+};
 
 export interface BulkResponse {
   created: ShiftView[];

@@ -7,7 +7,7 @@ import { apiGet, requireMe } from "@/lib/api-server";
 import { can, Permission } from "@/lib/permissions";
 import { addDays, type DashboardResponse, type MyDayResponse } from "@/lib/staff";
 
-export const metadata: Metadata = { title: "Personnel et planning" };
+export const metadata: Metadata = { title: "Gestion de l'équipe" };
 
 export default async function PersonnelHome() {
   const me = await requireMe();

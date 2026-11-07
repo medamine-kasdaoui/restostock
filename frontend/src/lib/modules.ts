@@ -27,7 +27,7 @@ export const MODULES: AppModule[] = [
     id: "personnel",
     member: 1,
     href: "/personnel",
-    title: "Personnel et planning",
+    title: "Gestion de l'équipe",
     tagline: "Équipe, planning, pointage et congés",
     icon: "users",
     // Tout le personnel y accède (son propre planning, son pointage, ses congés) ; le patron et le chef voient toute l'équipe.

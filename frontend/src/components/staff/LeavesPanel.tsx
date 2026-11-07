@@ -6,8 +6,11 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Field, fieldA11y, inputClass } from "@/components/ui/Field";
 import { Alert, EmptyState } from "@/components/ui/States";
-import { api } from "@/lib/api-client";
-import { dayLabel, LEAVE_STATUS_LABELS, LEAVE_STATUS_TONE, LEAVE_TYPE_LABELS, type LeaveType, type LeaveView } from "@/lib/staff";
+import { api, ApiError } from "@/lib/api-client";
+import {
+  dayLabel, IMPACT_LABELS, LEAVE_STATUS_LABELS, LEAVE_STATUS_TONE, LEAVE_TYPE_LABELS, POSITION_LABELS, SLOT_LABELS,
+  type LeaveImpactResponse, type LeaveType, type LeaveView,
+} from "@/lib/staff";
 import { Modal } from "./Modal";
 import { useAction } from "./useAction";
 
@@ -56,6 +59,7 @@ export function LeavesPanel({ leaves, canManage, myMembershipId, today }: { leav
         </div>
         {l.reason && <p className="text-sm text-slate-700">Motif : {l.reason}</p>}
         {l.decidedByName && <p className="text-xs text-slate-500">Décision de {l.decidedByName}{l.decisionNote ? ` — ${l.decisionNote}` : ""}</p>}
+        {canDecide && <ImpactBox leaveId={l.id} />}
         {(canDecide || canCancel) && (
           <div className="flex flex-wrap gap-2">
             {canDecide && <Button loading={act.busy} onClick={() => approve(l)}>Valider</Button>}
@@ -69,7 +73,7 @@ export function LeavesPanel({ leaves, canManage, myMembershipId, today }: { leav
 
   return (
     <div className="space-y-6">
-      <RequestForm today={today} onNotice={setNotice} />
+      {!canManage && <RequestForm today={today} onNotice={setNotice} />}
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
       {act.error && !rejecting && <Alert tone="error">{act.error}</Alert>}
 
@@ -115,8 +119,8 @@ function RequestForm({ today, onNotice }: { today: string; onNotice: (n: { tone:
       onNotice({
         tone: n > 0 && r.status === "APPROVED" ? "warning" : "success",
         text: r.status === "APPROVED"
-          ? `Congé enregistré et validé automatiquement.${n > 0 ? ` ${n} service(s) planifié(s) pendant cette période sont à réaffecter.` : ""}`
-          : "Demande envoyée. Votre responsable doit la valider.",
+          ? `Congé enregistré et validé.${n > 0 ? ` ${n} service(s) planifié(s) pendant cette période sont à réaffecter.` : ""}`
+          : "Demande envoyée. Le patron doit la valider.",
       });
     }
   }
@@ -168,5 +172,60 @@ function RejectForm({ leave, onDone, onCancel }: { leave: LeaveView; onDone: () 
         <Button type="submit" variant="danger" loading={busy}>Refuser la demande</Button>
       </div>
     </form>
+  );
+}
+
+/** Aide a la decision (patron) : ce qui changerait si la demande etait validee. Calcule a la demande, ne modifie rien. */
+function ImpactBox({ leaveId }: { leaveId: string }) {
+  const [impact, setImpact] = useState<LeaveImpactResponse | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function load() {
+    setBusy(true);
+    setError(null);
+    try {
+      setImpact(await api<LeaveImpactResponse>(`/staff/leaves/${leaveId}/impact`));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Analyse impossible pour le moment.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!impact) {
+    return (
+      <div>
+        <Button variant="ghost" loading={busy} onClick={load}>Voir l&apos;impact sur le planning</Button>
+        {error && <div className="mt-2"><Alert tone="error">{error}</Alert></div>}
+      </div>
+    );
+  }
+  const tone = impact.level === "OK" ? "success" : impact.level === "ATTENTION" ? "warning" : "danger";
+  return (
+    <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={tone}>{IMPACT_LABELS[impact.level]}</Badge>
+        <Badge tone={impact.summary.mode === "ia" ? "info" : "neutral"}>{impact.summary.mode === "ia" ? "Synthèse IA" : "Calcul automatique"}</Badge>
+      </div>
+      <p className="text-slate-800">{impact.summary.text}</p>
+      {impact.shifts.length > 0 && (
+        <ul className="space-y-1">
+          {impact.shifts.map((s) => (
+            <li key={s.id} className="flex flex-wrap items-center gap-2">
+              <span>{dayLabel(s.date)} · {s.startTime}–{s.endTime} · {POSITION_LABELS[s.position]}{s.slot ? ` · ${SLOT_LABELS[s.slot]}` : ""}</span>
+              {s.uncovered ? <Badge tone="danger">Personne d&apos;autre sur ce poste</Badge> : <Badge tone="success">{s.coveredBy} collègue(s) présent(s)</Badge>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {impact.sameRoleOff.length > 0 && (
+        <p className="text-slate-700">Déjà en congé (même poste) : {impact.sameRoleOff.map((o) => `${o.name} (${dayLabel(o.startDate)} → ${dayLabel(o.endDate)})`).join(", ")}</p>
+      )}
+      {impact.pendingOverlaps.length > 0 && (
+        <p className="text-slate-700">Autres demandes en attente sur ces dates : {impact.pendingOverlaps.map((o) => `${o.name} (${dayLabel(o.startDate)} → ${dayLabel(o.endDate)})`).join(", ")}</p>
+      )}
+      <p className="text-xs text-slate-500">Aide à la décision : rien n&apos;est modifié. La décision reste la vôtre.</p>
+    </div>
   );
 }
