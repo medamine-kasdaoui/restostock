@@ -17,6 +17,29 @@ export interface AppEnv {
    */
   mongo: { uri: string };
   session: { cookieName: string; ttlHours: number; cookieSecure: boolean };
+  /** Paiement en ligne : Paymee, Konnect (sandbox) ou mock (local, sans reseau). */
+  payment: {
+    provider: 'mock' | 'konnect' | 'paymee';
+    /** Secret HMAC des webhooks signes (jamais dans le depot). */
+    webhookSecret: string;
+    /** Duree de vie du lien de paiement (minutes). */
+    lifespanMinutes: number;
+    konnect: {
+      apiKey: string | null;
+      receiverWalletId: string | null;
+      baseUrl: string;
+      /** URL DE NOTRE webhook consignee dans Konnect (GET ?payment_ref=...). */
+      webhookUrl: string | null;
+    };
+    paymee: {
+      /** Cle API Paymee : utilisee pour l'appel serveur et la signature MD5 du webhook. */
+      apiKey: string | null;
+      /** https://sandbox.paymee.tn/api/v2 ou https://app.paymee.tn/api/v2 */
+      baseUrl: string;
+      /** URL HTTPS publique du webhook Paymee ; jamais une URL localhost en production. */
+      webhookUrl: string | null;
+    };
+  };
   login: { maxFailuresPerEmail: number; maxFailuresPerIp: number; windowMinutes: number };
   rateLimit: { perMinute: number; loginPerMinute: number };
   /** Dossier des televersements (scans). */
@@ -51,6 +74,22 @@ function int(name: string, fallback: number): number {
   return n;
 }
 
+/** Provider de paiement : mock (local), Konnect ou Paymee. */
+function paymentProvider(): 'mock' | 'konnect' | 'paymee' {
+  const raw = (process.env.PAYMENT_PROVIDER || 'mock').toLowerCase();
+  if (raw !== 'mock' && raw !== 'konnect' && raw !== 'paymee') throw new Error("PAYMENT_PROVIDER doit valoir 'mock', 'konnect' ou 'paymee'");
+  return raw;
+}
+
+/**
+ * Premiere origine du frontend : FRONTEND_ORIGIN peut lister plusieurs origines
+ * (ex. localhost + machine LAN) separees par virgules — c'est la premiere qui
+ * sert a BUILDER les URLs (paiement, redirections).
+ */
+export function primaryFrontendOrigin(): string {
+  return (loadEnv().frontendOrigin.split(',')[0] ?? '').trim();
+}
+
 export function loadEnv(): AppEnv {
   return {
     nodeEnv: process.env.NODE_ENV ?? 'development',
@@ -61,6 +100,22 @@ export function loadEnv(): AppEnv {
       cookieName: process.env.SESSION_COOKIE_NAME || 'rs_session',
       ttlHours: int('SESSION_TTL_HOURS', 12),
       cookieSecure: process.env.COOKIE_SECURE === 'true',
+    },
+    payment: {
+      provider: paymentProvider(),
+      webhookSecret: process.env.PAYMENT_WEBHOOK_SECRET || 'dev-payment-webhook-secret-change-me',
+      lifespanMinutes: int('PAYMENT_LIFESPAN_MINUTES', 30),
+      konnect: {
+        apiKey: process.env.KONNECT_API_KEY || null,
+        receiverWalletId: process.env.KONNECT_RECEIVER_WALLET_ID || null,
+        baseUrl: (process.env.KONNECT_BASE_URL || 'https://api.sandbox.konnect.network/api/v2').replace(/\/$/, ''),
+        webhookUrl: process.env.KONNECT_WEBHOOK_URL || null,
+      },
+      paymee: {
+        apiKey: process.env.PAYMEE_API_KEY || null,
+        baseUrl: (process.env.PAYMEE_BASE_URL || 'https://sandbox.paymee.tn/api/v2').replace(/\/$/, ''),
+        webhookUrl: process.env.PAYMEE_WEBHOOK_URL || null,
+      },
     },
     login: {
       maxFailuresPerEmail: int('LOGIN_MAX_FAILURES_PER_EMAIL', 5),

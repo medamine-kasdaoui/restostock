@@ -47,7 +47,7 @@ export const OrganizationSchema = new Schema(
      * Genere a la creation d'un restaurant ; null pour un fournisseur.
      * sparse : seuls les restaurants ont un slug, l'unicite ne s'applique qu'a eux.
      */
-    slug: { type: String, lowercase: true, trim: true, default: null, maxlength: 80, unique: true, sparse: true, index: true },
+    slug: { type: String, lowercase: true, trim: true, default: null, maxlength: 80 },
     /**
      * Profil fournisseur (B2B-01) : zones livrees et modes de paiement acceptes.
      * Null pour un restaurant. Relu et valide par l'admin technique.
@@ -64,6 +64,10 @@ export const OrganizationSchema = new Schema(
     },
   },
   { timestamps: true, collection: 'organizations', toJSON: { virtuals: true }, toObject: { virtuals: true } },
+);
+OrganizationSchema.index(
+  { slug: 1 },
+  { unique: true, partialFilterExpression: { slug: { $type: 'string' } }, name: 'uq_organizations_slug' },
 );
 
 /** "Le Jasmin" -> "le-jasmin" (sans accents, minuscules, tirets). */

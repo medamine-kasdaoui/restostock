@@ -18,6 +18,7 @@ export { InventoryModel, type Inventory } from './inventory';
 export { LoginAttemptModel, type LoginAttempt } from './login-attempt';
 export { SupplierProduct, PurchaseRequest } from './marketplace';
 export { MembershipStatus } from './membership';
+export { NotificationModel, NotificationType, type Notification } from './notification';
 export { OrderModel, OrderCounterModel, type Order, type OrderCounter } from './order';
 export {
   OrganizationModel,
@@ -31,6 +32,8 @@ export { PublicRateLimitModel } from './public-rate-limit';
 export { Recipe, StockItem, ProductionRun, ProductionMovement, DishImage, DishModel } from './production';
 export { RegistrationStatus, OnboardingMailModel } from './registration';
 export { RestaurantSettingsModel } from './restaurant-settings';
+export { QueueEntryModel, QueueCounterModel, QueueSettingsModel, QueueNotificationLogModel } from './queue';
+export { RestaurantTableModel } from './restaurant-table';
 export { StockAlertModel, type StockAlert } from './stock-alert';
 export { StockLotModel, type StockLot } from './stock-lot';
 export { StockMovementModel, type StockMovement } from './stock-movement';

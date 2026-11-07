@@ -12,6 +12,7 @@
     "push:check": "node scripts/check-push.cjs",
     "mail:recovery": "tsx scripts/process-password-recovery.ts",
     "seed:all": "tsx scripts/seed-all.ts",
+    "seed:orders": "tsx scripts/seed-order-examples.ts",
     "seed:marketplace": "tsx scripts/seed-marketplace-demo.ts",
     "seed:food": "tsx scripts/seed-food-demo.ts",
     "dev:local": "node scripts/start-local.cjs",

@@ -22,6 +22,23 @@ export function createPickupCode(orderId: string): string {
   return `${QR_PREFIX}.${orderId.toLowerCase()}.${signature(orderId)}`;
 }
 
+function pickupSecret() {
+  const value = loadEnv().pickupQrSecret;
+  if (Buffer.byteLength(value, 'utf8') < 32) throw new Error('PICKUP_QR_SECRET doit contenir au moins 32 octets.');
+  return value;
+}
+
+export function createManualPickupCode(orderId: string): string {
+  if (!ORDER_ID.test(orderId)) throw new Error('Identifiant de commande invalide pour le code de retrait.');
+  const digest = createHmac('sha256', pickupSecret()).update(`restostock:pickup:manual:v1:${orderId.toLowerCase()}`).digest();
+  return String(digest.readUInt32BE(0) % 1_000_000).padStart(6, '0');
+}
+
+export function hashManualPickupCode(orderId: string, code: string): string {
+  if (!ORDER_ID.test(orderId) || !/^\d{6}$/.test(code)) throw new Error('Code manuel de retrait invalide.');
+  return createHmac('sha256', pickupSecret()).update(`restostock:pickup:manual-hash:v1:${orderId.toLowerCase()}:${code}`).digest('hex');
+}
+
 export function hashPickupCode(code: string): string {
   return createHash('sha256').update(code, 'utf8').digest('hex');
 }
@@ -36,4 +53,20 @@ export function verifyPickupCode(orderId: string, code: unknown, expectedHash: s
   const expected = Buffer.from(createPickupCode(orderId), 'utf8');
   if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return false;
   return timingSafeEqual(Buffer.from(hashPickupCode(code), 'hex'), Buffer.from(expectedHash, 'hex'));
+}
+
+function hashesMatch(actualHash: string, expectedHash: string | null | undefined): boolean {
+  if (!expectedHash || !/^[a-f\d]{64}$/i.test(expectedHash)) return false;
+  const actual = Buffer.from(actualHash, 'hex');
+  const expected = Buffer.from(expectedHash, 'hex');
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+export function verifyManualPickupCode(orderId: string, code: unknown, expectedHash: string | null | undefined): boolean {
+  if (!ORDER_ID.test(orderId) || typeof code !== 'string' || !/^\d{6}$/.test(code)) return false;
+  return hashesMatch(hashManualPickupCode(orderId, code), expectedHash);
+}
+
+export function verifyPickupQrToken(orderId: string, code: unknown, expectedHash: string | null | undefined): boolean {
+  return verifyPickupCode(orderId, code, expectedHash);
 }

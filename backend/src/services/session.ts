@@ -84,6 +84,8 @@ export async function resolveSession(token: string): Promise<ResolvedSession> {
     lastName: user.lastName,
     isPlatformAdmin: user.isPlatformAdmin,
     mustChangePassword: user.mustChangePassword,
+    // Compte de la table users : STAFF (equipe) ou CLIENT (espace client).
+    accountType: (user.accountType as 'STAFF' | 'CLIENT') ?? 'STAFF',
   };
 
   if (user.isPlatformAdmin) {

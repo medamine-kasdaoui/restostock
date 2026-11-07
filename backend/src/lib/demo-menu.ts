@@ -10,6 +10,8 @@ export interface DemoDish {
   description: string;
   price: number;
   available: boolean;
+  /** Photo affichee au client ; les recettes publiees utilisent leur propre imageUrl. */
+  imageUrl: string;
   extras: { id: string; label: string; price: number }[];
   removals: string[];
 }
@@ -22,6 +24,7 @@ export const DEMO_MENU: readonly DemoDish[] = [
     description: 'Légumes de saison, semoule et sauce maison.',
     price: 18.5,
     available: true,
+    imageUrl: 'https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=1200&q=85',
     extras: [
       { id: 'extra-merguez', label: 'Merguez supplémentaire', price: 4.5 },
       { id: 'extra-oeuf', label: 'Œuf', price: 2 },
@@ -35,6 +38,7 @@ export const DEMO_MENU: readonly DemoDish[] = [
     description: 'Poulet mariné, pommes de terre et salade.',
     price: 16,
     available: true,
+    imageUrl: 'https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?auto=format&fit=crop&w=1200&q=85',
     extras: [{ id: 'extra-frites', label: 'Frites supplémentaires', price: 3 }],
     removals: ['Oignon', 'Salade'],
   },
@@ -45,6 +49,7 @@ export const DEMO_MENU: readonly DemoDish[] = [
     description: 'Crème, champignons et parmesan.',
     price: 14,
     available: true,
+    imageUrl: 'https://images.unsplash.com/photo-1473093295043-cdd812d0e601?auto=format&fit=crop&w=1200&q=85',
     extras: [{ id: 'extra-parmesan', label: 'Parmesan', price: 2.5 }],
     removals: ['Champignons'],
   },
@@ -55,6 +60,7 @@ export const DEMO_MENU: readonly DemoDish[] = [
     description: 'Préparé chaque matin.',
     price: 7.5,
     available: true,
+    imageUrl: 'https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?auto=format&fit=crop&w=1200&q=85',
     extras: [],
     removals: [],
   },
@@ -65,6 +71,7 @@ export const DEMO_MENU: readonly DemoDish[] = [
     description: 'Citron pressé, servie fraîche.',
     price: 4,
     available: true,
+    imageUrl: 'https://images.unsplash.com/photo-1497534446932-c925b458314e?auto=format&fit=crop&w=1200&q=85',
     extras: [],
     removals: [],
   },

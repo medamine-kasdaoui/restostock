@@ -1,10 +1,10 @@
 import type { QueryFilter } from 'mongoose';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import type { OrganizationAuthContext } from '../lib/auth-context';
 import { AppError, Errors } from '../lib/errors';
 import { DEMO_MENU } from '../lib/demo-menu';
-import { createPickupCode, hashPickupCode, verifyPickupCode } from '../lib/pickup-code';
+import { createManualPickupCode, createPickupCode, hashManualPickupCode, hashPickupCode, verifyManualPickupCode, verifyPickupQrToken } from '../lib/pickup-code';
 import { availableActions, ORDER_STATUS_LABELS, resolveTransition } from '../lib/order-state';
 import {
   DeliveryStatus,
@@ -14,12 +14,15 @@ import {
   OrderChannel,
   OrderPaymentMethod,
   OrderStatus,
+  PaymentChoice,
   PaymentStatus,
 } from '../lib/order.enums';
 import { clientIp } from '../lib/request-info';
 import { loadEnv } from '../lib/env';
-import { OrganizationType, Permission } from '../lib/permissions';
+import { MembershipRole, OrganizationType, Permission } from '../lib/permissions';
 import type {
+  AssignDeliveryDto,
+  CloseStaleOrderDto,
   CreateIncidentDto,
   CreatePublicOrderDto,
   OrdersQueryDto,
@@ -27,14 +30,20 @@ import type {
   RecordPaymentDto,
   ResolveIncidentDto,
 } from '../dto/order.dto';
-import { OrderCounterModel, OrderModel, type Order, type OrderCounter, type OrderLine, type OrderPayment } from '../models/order';
+import { OrderCounterModel, OrderModel, type Order, type OrderLine, type OrderPayment } from '../models/order';
+import { NotificationType } from '../models/notification';
 import { DEFAULT_TIMEZONE, OrganizationModel, OrganizationStatus, type Organization } from '../models/organization';
 import { Recipe } from '../models/production';
 import { getProductionStock } from './production-stock';
 import { RestaurantSettingsModel } from '../models/restaurant-settings';
+import { MembershipModel } from '../models/membership';
+import { UserModel } from '../models/user';
+import { PublicRateLimitModel } from '../models/public-rate-limit';
 import { recordAudit } from './audit';
 import { findAvailableMenuItem, getMenuForOrganization } from './production-api';
+import { notifyOrgMembers, notifyUser } from './notifications';
 import { applyStockDelta, compatibleUnit, inStockTransaction, toBase, type RecipeUnit } from './production-stock';
+import { businessDateAt, incrementDailyNumber } from './daily-numbering';
 
 /**
  * Module Commandes (port du backend d'equipe, travail de Rayhana).
@@ -48,18 +57,35 @@ const round = (v: number) => Math.round(v * 1000) / 1000;
 
 /** Permissions qui donnent acces a la liste et au detail des commandes. */
 const VIEW_PERMISSIONS = [Permission.ORDERS_TAKE, Permission.ORDERS_KITCHEN, Permission.DELIVERY_HANDLE, Permission.PAYMENTS_RECORD];
-const INCIDENT_PERMISSIONS = [Permission.ORDERS_TAKE, Permission.ORDERS_KITCHEN, Permission.DELIVERY_HANDLE];
+const STALE_CLOSABLE_STATUSES = [OrderStatus.ACCEPTED, OrderStatus.IN_PREPARATION, OrderStatus.READY, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.PAYMENT_RECONCILIATION];
+const STALE_ACTIVE_STATUSES = [OrderStatus.PENDING, ...STALE_CLOSABLE_STATUSES];
+const PICKUP_CODE_TTL_MS = Math.max(1, Number(process.env.PICKUP_CODE_TTL_MINUTES ?? 120)) * 60_000;
+const MAX_FAILED_PICKUP_ATTEMPTS = 5;
 const FINAL_FOR_PAYMENT = [
   OrderStatus.REJECTED,
   OrderStatus.EXPIRED,
   OrderStatus.CANCELLED_BEFORE_PREPARATION,
   OrderStatus.CANCELLED_AFTER_PREPARATION,
+  OrderStatus.CLOSED_STALE,
 ];
 
 const versionConflict = () =>
   Errors.conflict('ORDER_VERSION_CONFLICT', 'La commande a été modifiée ailleurs. Actualisez la liste.');
 const invalid = (message: string, fields?: Record<string, string>) =>
   new AppError(400, 'VALIDATION_ERROR', message, fields);
+
+/** Phrases de notification par statut envoyees au client rattache (module Notifications). */
+const STATUS_NOTIFICATION_BODY: Partial<Record<OrderStatus, string>> = {
+  [OrderStatus.ACCEPTED]: 'Le restaurant a accepté votre commande, elle passera en préparation.',
+  [OrderStatus.IN_PREPARATION]: 'Votre commande est en cours de préparation.',
+  [OrderStatus.READY]: 'Votre commande est prête, vous pouvez la récupérer.',
+  [OrderStatus.OUT_FOR_DELIVERY]: 'Votre commande est en route vers vous.',
+  [OrderStatus.COMPLETED]: 'Votre commande vous a été remise. Merci !',
+  [OrderStatus.REJECTED]: 'Le restaurant n’a pas pu accepter votre commande.',
+  [OrderStatus.CANCELLED_BEFORE_PREPARATION]: 'Votre commande a été annulée avant préparation.',
+  [OrderStatus.CANCELLED_AFTER_PREPARATION]: 'Votre commande a été annulée.',
+  [OrderStatus.EXPIRED]: 'Votre commande a expiré sans être validée.',
+};
 
 // ---------------------------------------------------------------- Partie publique
 
@@ -83,7 +109,17 @@ export async function publicMenu(slug: string) {
   };
 }
 
-export async function createPublicOrder(slug: string, dto: CreatePublicOrderDto, headerKey: string | undefined) {
+/**
+ * Cree une commande depuis le menu public.
+ * `opts.customerId` (espace client, compte de la table users) rattache la
+ * commande au client : sans lui, la commande reste anonyme.
+ */
+export async function createPublicOrder(
+  slug: string,
+  dto: CreatePublicOrderDto,
+  headerKey: string | undefined,
+  opts?: { customerId?: string | null },
+) {
   const restaurant = await findRestaurant(slug);
   const key = (headerKey ?? dto.idempotencyKey ?? '').trim();
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(key)) {
@@ -91,8 +127,15 @@ export async function createPublicOrder(slug: string, dto: CreatePublicOrderDto,
   }
 
   // Meme cle = meme commande : un double clic ou une reconnexion ne cree pas de doublon (CMD-03).
-  const previous = await OrderModel.findOne({ organizationId: restaurant._id, idempotencyKey: key })
-    .select('+pickupCodeHash')
+  // Un client ne peut jamais « rejouer » la cle (donnee privee) d'un AUTRE compte :
+  // le filtre de repli est resserre sur le proprietaire tout en gardant les
+  // identifiants de retrait du workflow de commande distant.
+  const previous = await OrderModel.findOne({
+    organizationId: restaurant._id,
+    idempotencyKey: key,
+    ...(opts?.customerId ? { customerId: opts.customerId } : {}),
+  })
+    .select('+pickupCodeHash +pickupQrHash')
     .lean<Order>();
   if (previous) return creationResult(previous, true);
 
@@ -139,10 +182,11 @@ export async function createPublicOrder(slug: string, dto: CreatePublicOrderDto,
   const subtotal = round(lines.reduce((sum, line) => sum + line.lineTotal, 0));
   const deliveryFee = dto.channel === OrderChannel.DELIVERY ? round(Number(settings?.deliveryFee ?? 0)) : 0;
   const now = new Date();
-  const businessDate = businessDateOf(now, settings?.timezone ?? DEFAULT_TIMEZONE);
-  const dailyNumber = await nextDailyNumber(restaurant._id, businessDate);
+  const businessDate = businessDateAt(now, settings?.timezone ?? DEFAULT_TIMEZONE);
+  const dailyNumber = await incrementDailyNumber(OrderCounterModel, restaurant._id, businessDate);
   const orderId = randomUUID();
-  const pickupCode = dto.channel === OrderChannel.PICKUP ? createPickupCode(orderId) : null;
+  const pickupCode = dto.channel === OrderChannel.DELIVERY ? null : createManualPickupCode(orderId);
+  const pickupQrToken = dto.channel === OrderChannel.DELIVERY ? null : createPickupCode(orderId);
 
   try {
     const created = await OrderModel.create({
@@ -159,6 +203,9 @@ export async function createPublicOrder(slug: string, dto: CreatePublicOrderDto,
       currency: settings?.currency ?? 'TND',
       customerName: dto.customerName || null,
       customerPhone: phone || null,
+      customerId: opts?.customerId ?? null,
+      customerNote: dto.customerNote || null,
+      paymentChoice: dto.paymentChoice ?? PaymentChoice.CASH_ON_DELIVERY,
       tableLabel: dto.tableLabel || null,
       desiredTime: dto.desiredTime ? new Date(dto.desiredTime) : null,
       lines,
@@ -185,17 +232,42 @@ export async function createPublicOrder(slug: string, dto: CreatePublicOrderDto,
           : null,
       trackingToken: randomBytes(24).toString('base64url'),
       idempotencyKey: key,
-      pickupCodeHash: pickupCode ? hashPickupCode(pickupCode) : null,
+      pickupCodeHash: pickupCode ? hashManualPickupCode(orderId, pickupCode) : null,
+      pickupQrHash: pickupQrToken ? hashPickupCode(pickupQrToken) : null,
       estimatedPreparationMinutes: loadEnv().orderDefaultPreparationMinutes,
       estimateSource: 'STANDARD',
       version: 1,
     });
-    return { ...creationResult(created.toObject(), false), pickupCode };
+    // Module Notifications (best effort) : l'equipe de la salle voit la
+    // nouvelle commande, le client rattache recoit sa confirmation.
+    const total = round(subtotal + deliveryFee);
+    await notifyOrgMembers(restaurant._id, {
+      type: NotificationType.ORDER_CREATED,
+      title: `Nouvelle commande n°${dailyNumber}`,
+      body: `${lines.length} article${lines.length > 1 ? 's' : ''} · ${total} ${settings?.currency ?? 'TND'}`,
+      link: '/commandes',
+      organizationId: restaurant._id,
+    });
+    await notifyUser(opts?.customerId, {
+      type: NotificationType.ORDER_CREATED,
+      title: `Commande n°${dailyNumber} enregistrée`,
+      body: 'Votre commande a bien été transmise au restaurant.',
+      link: `/client/commandes/${orderId}`,
+      organizationId: restaurant._id,
+    });
+
+    // Une commande publique n'expose pas les identifiants de retrait : ils
+    // restent consultables dans le suivi prive de la commande.
+    return { ...creationResult(created.toObject(), false), pickupCode: null, pickupQrToken: null, pickupCodeExpiresAt: null };
   } catch (err) {
     // Deux envois simultanes avec la meme cle : l'index unique n'en garde qu'un.
     if ((err as { code?: number }).code === 11000) {
-      const replay = await OrderModel.findOne({ organizationId: restaurant._id, idempotencyKey: key })
-        .select('+pickupCodeHash')
+      const replay = await OrderModel.findOne({
+        organizationId: restaurant._id,
+        idempotencyKey: key,
+        ...(opts?.customerId ? { customerId: opts.customerId } : {}),
+      })
+        .select('+pickupCodeHash +pickupQrHash')
         .lean<Order>();
       if (replay) return creationResult(replay, true);
       throw Errors.conflict('ORDER_NUMBER_CONFLICT', 'Le numéro de commande est en cours de création. Réessayez.');
@@ -205,9 +277,9 @@ export async function createPublicOrder(slug: string, dto: CreatePublicOrderDto,
 }
 
 export async function track(token: string) {
-  const order = await OrderModel.findOne({ trackingToken: token }).select('+pickupCodeHash').lean<Order>();
+  const order = await OrderModel.findOne({ trackingToken: token }).select('+pickupCodeHash +pickupQrHash').lean<Order>();
   if (!order) throw Errors.notFound('Commande introuvable.');
-  return { order: view(order), pickupCode: pickupCodeFor(order) };
+  return { order: view(order), ...pickupCredentials(order) };
 }
 
 // ---------------------------------------------------------------- Partie personnel
@@ -217,21 +289,29 @@ export async function list(auth: OrganizationAuthContext, query: OrdersQueryDto)
   assertAny(auth, VIEW_PERMISSIONS);
   await expirePending(auth.organizationId);
 
-  // Chacun voit la file utile a son metier.
-  const filter: QueryFilter<Order> = { organizationId: auth.organizationId };
-  if (auth.permissions.includes(Permission.ORDERS_TAKE)) {
+  const settings = await RestaurantSettingsModel.findById(auth.organizationId).lean();
+  const today = businessDateAt(new Date(), settings?.timezone ?? DEFAULT_TIMEZONE);
+  const filter: Record<string, unknown> = {
+    organizationId: auth.organizationId,
+    $nor: [{ businessDate: { $lt: today }, status: { $in: STALE_ACTIVE_STATUSES } }],
+  };
+  if (auth.role === MembershipRole.PATRON) {
     if (query.status) filter.status = query.status;
-  } else if (auth.permissions.includes(Permission.DELIVERY_HANDLE)) {
+  } else if (auth.role === MembershipRole.CAISSIER) {
+    filter.channel = { $ne: OrderChannel.DELIVERY };
+    if (query.status) filter.status = query.status;
+  } else if (auth.role === MembershipRole.LIVREUR) {
     filter.channel = OrderChannel.DELIVERY;
-  } else if (auth.permissions.includes(Permission.ORDERS_KITCHEN)) {
-    filter.status = {
-      $in: [OrderStatus.ACCEPTED, OrderStatus.IN_PREPARATION, OrderStatus.READY, OrderStatus.CANCELLED_AFTER_PREPARATION],
-    };
+    filter['delivery.driverMembershipId'] = auth.membershipId;
+  } else if (auth.role === MembershipRole.CHEF) {
+    filter.status = { $in: [OrderStatus.ACCEPTED, OrderStatus.IN_PREPARATION, OrderStatus.READY, OrderStatus.CANCELLED_AFTER_PREPARATION] };
+  } else {
+    throw Errors.forbidden();
   }
   const items = await OrderModel.find(filter).sort({ createdAt: -1 }).limit(query.limit).lean<Order[]>();
   const restaurant = await OrganizationModel.findById(auth.organizationId).lean<Organization>();
   return {
-    items: items.map((item) => view(item, true)),
+    items: items.map((item) => staffOrderView(item, auth)),
     total: items.length,
     defaultPreparationMinutes: loadEnv().orderDefaultPreparationMinutes,
     menuUrl: restaurant?.slug ? `/m/${restaurant.slug}` : null,
@@ -241,25 +321,150 @@ export async function list(auth: OrganizationAuthContext, query: OrdersQueryDto)
 export async function get(auth: OrganizationAuthContext, id: string) {
   assertRestaurant(auth);
   assertAny(auth, VIEW_PERMISSIONS);
-  return { order: view(await findInOrganization(auth, id), true) };
+  return { order: staffOrderView(await findInOrganization(auth, id), auth) };
+}
+
+export async function listToClose(auth: OrganizationAuthContext, limit: number) {
+  assertRestaurant(auth);
+  assertAny(auth, [Permission.ORDERS_CLOSE_STALE]);
+  const settings = await RestaurantSettingsModel.findById(auth.organizationId).lean();
+  const today = businessDateAt(new Date(), settings?.timezone ?? DEFAULT_TIMEZONE);
+  const filter: Record<string, unknown> = {
+    organizationId: auth.organizationId,
+    businessDate: { $lt: today },
+    status: { $in: STALE_CLOSABLE_STATUSES },
+  };
+  if (auth.role === MembershipRole.CAISSIER) filter.channel = { $ne: OrderChannel.DELIVERY };
+  const items = await OrderModel.find(filter).sort({ businessDate: 1, createdAt: 1 }).limit(limit).lean<Order[]>();
+  return { items: items.map((item) => staffOrderView(item, auth)), total: items.length };
+}
+
+export async function deliveryAssignmentOptions(auth: OrganizationAuthContext) {
+  assertRestaurant(auth);
+  assertAny(auth, [Permission.DELIVERY_ASSIGN]);
+  const memberships = await MembershipModel.find({
+    organizationId: auth.organizationId,
+    role: MembershipRole.LIVREUR,
+    status: 'ACTIVE',
+  }).sort({ createdAt: 1 }).lean();
+  const users = await UserModel.find({ _id: { $in: memberships.map((row) => row.userId) }, isActive: true })
+    .select('_id firstName lastName').lean();
+  const userById = new Map(users.map((user) => [user._id, user]));
+  return {
+    couriers: memberships.flatMap((membership) => {
+      const user = userById.get(membership.userId);
+      return user ? [{ membershipId: membership._id, name: `${user.firstName} ${user.lastName}`.trim() }] : [];
+    }),
+  };
+}
+
+export async function assignDelivery(auth: OrganizationAuthContext, id: string, dto: AssignDeliveryDto, req: NextRequest) {
+  assertRestaurant(auth);
+  assertAny(auth, [Permission.DELIVERY_ASSIGN]);
+  const order = await OrderModel.findOne({
+    _id: id,
+    organizationId: auth.organizationId,
+    channel: OrderChannel.DELIVERY,
+    status: { $in: [OrderStatus.ACCEPTED, OrderStatus.IN_PREPARATION, OrderStatus.READY] },
+  }).lean<Order>();
+  if (!order) throw Errors.notFound('Commande de livraison affectable introuvable.');
+  const courier = await MembershipModel.findOne({
+    _id: dto.membershipId,
+    organizationId: auth.organizationId,
+    role: MembershipRole.LIVREUR,
+    status: 'ACTIVE',
+  }).lean();
+  if (!courier) throw invalid('Le livreur doit avoir un compte actif dans ce restaurant.');
+  const updated = await OrderModel.findOneAndUpdate(
+    { _id: order._id, organizationId: auth.organizationId, version: order.version },
+    { $set: { 'delivery.driverMembershipId': courier._id, 'delivery.status': DeliveryStatus.ASSIGNED }, $inc: { version: 1 } },
+    { returnDocument: 'after' },
+  ).lean<Order>();
+  if (!updated) throw versionConflict();
+  await recordAudit({
+    auth, organizationId: auth.organizationId, action: 'ORDER_DELIVERY_ASSIGNED',
+    target: { type: 'ORDER', id: updated._id, label: `Commande n° ${updated.dailyNumber}` },
+    details: { courierMembershipId: courier._id }, ip: clientIp(req),
+  });
+  return { order: staffOrderView(updated, auth) };
+}
+
+export async function closeStaleOrder(auth: OrganizationAuthContext, id: string, dto: CloseStaleOrderDto, req: NextRequest) {
+  assertRestaurant(auth);
+  assertAny(auth, [Permission.ORDERS_CLOSE_STALE]);
+  const order = await findInOrganization(auth, id);
+  const settings = await RestaurantSettingsModel.findById(auth.organizationId).lean();
+  const today = businessDateAt(new Date(), settings?.timezone ?? DEFAULT_TIMEZONE);
+  const reason = dto.reason.trim().replace(/\s+/g, ' ');
+  if (Array.from(reason).length < 10 || Array.from(reason).length > 500) {
+    throw invalid('Le motif de clôture doit contenir de 10 à 500 caractères après normalisation des espaces.');
+  }
+  if (!(order.businessDate < today) || !STALE_CLOSABLE_STATUSES.includes(order.status)) {
+    throw Errors.conflict('ORDER_NOT_STALE', 'Seule une commande active d’un jour précédent peut être clôturée.');
+  }
+  const at = new Date();
+  const updated = await OrderModel.findOneAndUpdate(
+    { _id: order._id, organizationId: auth.organizationId, businessDate: { $lt: today }, status: { $in: STALE_CLOSABLE_STATUSES }, version: order.version },
+    {
+      $set: { status: OrderStatus.CLOSED_STALE, closedAt: at, closureReason: reason },
+      $push: { events: { fromStatus: order.status, toStatus: OrderStatus.CLOSED_STALE, action: 'close_stale', actorMembershipId: auth.membershipId, actorRole: auth.role, reason, createdAt: at } },
+      $inc: { version: 1 },
+    },
+    { returnDocument: 'after' },
+  ).lean<Order>();
+  if (!updated) throw versionConflict();
+  await recordAudit({
+    auth, organizationId: auth.organizationId, action: 'ORDER_CLOSED_STALE',
+    target: { type: 'ORDER', id: updated._id, label: `Commande n° ${updated.dailyNumber}` },
+    details: { from: order.status, reason }, ip: clientIp(req),
+  });
+  return { order: staffOrderView(updated, auth) };
 }
 
 export async function transition(auth: OrganizationAuthContext, id: string, dto: OrderTransitionDto, req: NextRequest) {
   assertRestaurant(auth);
   const order = await findInOrganization(auth, id, true);
   if (dto.action === 'expire') throw Errors.forbidden("L'expiration est exécutée automatiquement par le système.");
-  if (dto.action === 'start' && order.paymentStatus !== PaymentStatus.PAID) {
+  // Preparation bloque tant que le paiement EN LIGNE n'est pas confirme.
+  // Le reglement en especes (CASH_ON_DELIVERY) est percu plus tard : la
+  // preparation peut demarrer, le paiement reste DUE jusqu a l encaissement.
+  const paidLater = order.paymentChoice === PaymentChoice.CASH_ON_DELIVERY;
+  if (dto.action === 'start' && order.paymentStatus !== PaymentStatus.PAID && !paidLater) {
     throw new AppError(409, 'PAYMENT_REQUIRED_BEFORE_PREPARATION', 'La commande doit être entièrement payée avant de démarrer sa préparation.');
   }
 
   const rule = resolveTransition(order.status, dto.action, order.channel);
   if (rule.permission) assertAny(auth, [rule.permission]);
-  const reason = dto.reason ?? '';
+  let reason = dto.reason ?? '';
+  if (dto.action === 'reject' && dto.reasonCode) {
+    if (dto.reasonCode === 'OTHER') {
+      reason = (dto.reasonText ?? '').trim().replace(/\s+/g, ' ');
+      if (Array.from(reason).length < 10 || Array.from(reason).length > 492) {
+        throw invalid('Précisez le motif du refus (10 à 492 caractères).');
+      }
+    } else {
+      reason = dto.reasonCode === 'STOCK_OUT' ? 'Rupture de stock' : 'Restaurant fermé';
+    }
+  }
   if (rule.requiresReason && !reason) throw invalid('Le motif est obligatoire.', { reason: 'Saisissez un motif.' });
 
-  const pickupHandover = dto.action === 'handover' && order.channel === OrderChannel.PICKUP;
-  if (pickupHandover && !verifyPickupCode(order._id, dto.pickupCode, order.pickupCodeHash)) {
-    throw new AppError(400, 'PICKUP_CODE_INVALID', 'Le code de retrait est invalide ou a déjà été utilisé.');
+  const pickupHandover = dto.action === 'handover' && order.channel !== OrderChannel.DELIVERY;
+  if (pickupHandover) {
+    const expiry = pickupCodeExpiry(order);
+    const valid = !!expiry && expiry.getTime() > Date.now() && (
+      verifyManualPickupCode(order._id, dto.pickupCode, order.pickupCodeHash)
+      || verifyPickupQrToken(order._id, dto.pickupCode, order.pickupQrHash ?? order.pickupCodeHash)
+    );
+    if (!valid) {
+      if (expiry) {
+        const retryAfter = await recordFailedPickupAttempt(order._id, expiry);
+        if (retryAfter) throw Errors.tooManyAttempts(Math.ceil(retryAfter / 60));
+      }
+      throw new AppError(400, 'PICKUP_CODE_INVALID', 'Le code ou QR de retrait est invalide, expiré ou déjà utilisé.');
+    }
+  }
+  if (dto.action === 'dispatch' && !order.delivery?.driverMembershipId) {
+    throw Errors.conflict('DELIVERY_NOT_ASSIGNED', 'Affectez un livreur avant de démarrer la livraison.');
   }
 
   const at = new Date();
@@ -269,12 +474,22 @@ export async function transition(auth: OrganizationAuthContext, id: string, dto:
   if (dto.action === 'ready') {
     sets.readyAt = at;
     sets['lines.$[].status'] = LineStatus.DONE;
+    if (order.channel !== OrderChannel.DELIVERY) {
+      const manualCode = createManualPickupCode(order._id);
+      const qrToken = createPickupCode(order._id);
+      sets.pickupCodeHash = hashManualPickupCode(order._id, manualCode);
+      sets.pickupQrHash = hashPickupCode(qrToken);
+      sets.pickupCodeExpiresAt = new Date(at.getTime() + PICKUP_CODE_TTL_MS);
+    }
   }
   if (dto.action === 'cancel' || dto.action === 'reject') sets.cancelReason = reason;
+  if (dto.action === 'reject' && dto.reasonCode) {
+    sets.rejectionReasonCode = dto.reasonCode;
+    sets.rejectionReasonText = dto.reasonCode === 'OTHER' ? reason : null;
+  }
   if (rule.to === OrderStatus.COMPLETED) sets.completedAt = at;
   if (dto.action === 'dispatch' && order.delivery) {
     sets['delivery.status'] = DeliveryStatus.PICKED_UP;
-    sets['delivery.driverMembershipId'] = auth.membershipId;
   }
   if (dto.action === 'deliver' && order.delivery) sets['delivery.status'] = DeliveryStatus.DELIVERED;
   if (pickupHandover) {
@@ -282,6 +497,7 @@ export async function transition(auth: OrganizationAuthContext, id: string, dto:
     sets.pickupClaimedAt = at;
     sets.pickupClaimedByMembershipId = auth.membershipId;
     sets.pickupCodeHash = null;
+    sets.pickupQrHash = null;
   }
 
   // Mise a jour conditionnelle : si un collegue a modifie la commande entre-temps, la version
@@ -379,13 +595,28 @@ export async function transition(auth: OrganizationAuthContext, id: string, dto:
     details: { from: order.status, to: updated.status, reason: reason || null },
     ip: clientIp(req),
   });
-  return { order: view(updated, true), ...(stockConsumption ? { stockConsumption } : {}) };
+  // Module Notifications : le client rattache suit chaque changement de statut.
+  const statusBody = STATUS_NOTIFICATION_BODY[updated.status];
+  if (updated.customerId && statusBody) {
+    await notifyUser(updated.customerId, {
+      type: NotificationType.ORDER_STATUS,
+      title: `Commande n°${updated.dailyNumber} · ${ORDER_STATUS_LABELS[updated.status] ?? updated.status}`,
+      body: statusBody,
+      link: `/client/commandes/${updated._id}`,
+      organizationId: auth.organizationId,
+    });
+  }
+
+  return { order: staffOrderView(updated, auth), ...(stockConsumption ? { stockConsumption } : {}) };
 }
 
 export async function recordPayment(auth: OrganizationAuthContext, id: string, dto: RecordPaymentDto, req: NextRequest) {
   assertRestaurant(auth);
-  assertAny(auth, [Permission.PAYMENTS_RECORD]);
   const order = await findInOrganization(auth, id);
+  const isAssignedCourierPayment = auth.role === MembershipRole.LIVREUR
+    && auth.permissions.includes(Permission.DELIVERY_HANDLE)
+    && order.status === OrderStatus.OUT_FOR_DELIVERY
+    && order.delivery?.driverMembershipId === auth.membershipId;
   const prior = dto.idempotencyKey ? order.payments.find(p => p._id === dto.idempotencyKey) : undefined;
   if (prior) return { order: view(order, true), payment: prior, changeReturned: prior.changeReturned };
   const reason = dto.reason ?? '';
@@ -393,6 +624,7 @@ export async function recordPayment(auth: OrganizationAuthContext, id: string, d
 
   let payment: OrderPayment;
   if (dto.reversesPaymentId) {
+    assertAny(auth, [Permission.PAYMENTS_CORRECT]);
     // Correction : jamais de suppression, une ecriture inverse motivee (RG-05).
     const original = order.payments.find((p) => p._id === dto.reversesPaymentId && !p.reversesPaymentId);
     const alreadyReversed = order.payments.some((p) => p.reversesPaymentId === dto.reversesPaymentId);
@@ -411,6 +643,7 @@ export async function recordPayment(auth: OrganizationAuthContext, id: string, d
       createdAt: new Date(),
     };
   } else {
+    if (!isAssignedCourierPayment) assertAny(auth, [Permission.PAYMENTS_RECORD]);
     if (FINAL_FOR_PAYMENT.includes(order.status)) throw Errors.conflict('ORDER_STATE_INVALID', 'Cette commande ne peut plus être encaissée.');
     if (!dto.cashReceived) throw invalid('Saisissez un montant en espèces valide.', { cashReceived: 'Montant obligatoire.' });
     const remaining = round(Math.max(0, order.total - paidBefore));
@@ -432,9 +665,35 @@ export async function recordPayment(auth: OrganizationAuthContext, id: string, d
   const paidAfter = round(paidBefore + payment.amount);
   const paymentStatus =
     paidAfter <= 0 ? PaymentStatus.DUE : paidAfter + 0.0001 >= order.total ? PaymentStatus.PAID : PaymentStatus.PARTIAL;
+  const reconciledAt = new Date();
+  const reconciled = !dto.reversesPaymentId
+    && order.status === OrderStatus.PAYMENT_RECONCILIATION
+    && paymentStatus === PaymentStatus.PAID;
+  const update: Record<string, unknown> = {
+    $push: { payments: payment },
+    $set: {
+      paymentStatus,
+      ...(reconciled ? { status: OrderStatus.COMPLETED, completedAt: reconciledAt } : {}),
+    },
+    $inc: { version: 1 },
+  };
+  if (reconciled) {
+    update.$push = {
+      payments: payment,
+      events: {
+        fromStatus: OrderStatus.PAYMENT_RECONCILIATION,
+        toStatus: OrderStatus.COMPLETED,
+        action: 'payment_reconciled',
+        actorMembershipId: auth.membershipId,
+        actorRole: auth.role,
+        reason: null,
+        createdAt: reconciledAt,
+      },
+    };
+  }
   const updated = await OrderModel.findOneAndUpdate(
     { _id: order._id, organizationId: auth.organizationId, version: order.version },
-    { $push: { payments: payment }, $set: { paymentStatus }, $inc: { version: 1 } },
+    update,
     { returnDocument: 'after' },
   ).lean<Order>();
   if (!updated) throw versionConflict();
@@ -447,12 +706,12 @@ export async function recordPayment(auth: OrganizationAuthContext, id: string, d
     details: { amount: payment.amount, reason: reason || null },
     ip: clientIp(req),
   });
-  return { order: view(updated, true), payment, changeReturned: payment.changeReturned };
+  return { order: staffOrderView(updated, auth), payment, changeReturned: payment.changeReturned };
 }
 
 export async function createIncident(auth: OrganizationAuthContext, id: string, dto: CreateIncidentDto, req: NextRequest) {
   assertRestaurant(auth);
-  assertAny(auth, INCIDENT_PERMISSIONS);
+  assertAny(auth, [Permission.ORDERS_INCIDENTS_REPORT]);
   const order = await findInOrganization(auth, id);
   const incident = {
     _id: randomUUID(),
@@ -478,7 +737,7 @@ export async function createIncident(auth: OrganizationAuthContext, id: string, 
     details: { type: incident.type, description: incident.description },
     ip: clientIp(req),
   });
-  return { order: view(updated, true) };
+  return { order: staffOrderView(updated, auth) };
 }
 
 export async function resolveIncident(
@@ -489,7 +748,7 @@ export async function resolveIncident(
   req: NextRequest,
 ) {
   assertRestaurant(auth);
-  assertAny(auth, INCIDENT_PERMISSIONS);
+  assertAny(auth, [Permission.ORDERS_INCIDENTS_RESOLVE]);
   const order = await findInOrganization(auth, id);
   const incident = order.incidents.find((i) => i._id === incidentId && i.status === IncidentStatus.OPEN);
   if (!incident) throw Errors.notFound('Incident ouvert introuvable.');
@@ -516,7 +775,7 @@ export async function resolveIncident(
     details: { resolution: dto.resolution },
     ip: clientIp(req),
   });
-  return { order: view(updated, true) };
+  return { order: staffOrderView(updated, auth) };
 }
 
 // ---------------------------------------------------------------- Outils internes
@@ -551,33 +810,6 @@ async function expirePending(organizationId: string) {
   }
 }
 
-/** Numero du jour (1, 2, 3...) incremente de facon atomique, sans doublon meme en cas de course. */
-async function nextDailyNumber(organizationId: string, businessDate: string): Promise<number> {
-  const filter = { organizationId, businessDate };
-  try {
-    const counter = await OrderCounterModel.findOneAndUpdate(
-      filter,
-      { $inc: { sequence: 1 }, $setOnInsert: filter },
-      { upsert: true, returnDocument: 'after' },
-    ).lean<OrderCounter>();
-    return counter!.sequence;
-  } catch (err) {
-    // Les deux premieres commandes du jour peuvent tenter de creer le compteur en meme temps.
-    if ((err as { code?: number }).code !== 11000) throw err;
-    const counter = await OrderCounterModel.findOneAndUpdate(filter, { $inc: { sequence: 1 } }, { returnDocument: 'after' }).lean<
-      OrderCounter
-    >();
-    if (!counter) throw err;
-    return counter.sequence;
-  }
-}
-
-function businessDateOf(now: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  return `${get('year')}-${get('month')}-${get('day')}`;
-}
-
 async function findRestaurant(slug: string): Promise<Organization> {
   const restaurant = await OrganizationModel.findOne({
     slug: slug.toLowerCase(),
@@ -591,10 +823,35 @@ async function findRestaurant(slug: string): Promise<Organization> {
 async function findInOrganization(auth: OrganizationAuthContext, id: string, withPickupHash = false): Promise<Order> {
   // Filtre par organisation : la commande d'un autre restaurant est "introuvable".
   const query = OrderModel.findOne({ _id: id, organizationId: auth.organizationId });
-  if (withPickupHash) query.select('+pickupCodeHash');
+  if (withPickupHash) query.select('+pickupCodeHash +pickupQrHash');
   const order = await query.lean<Order>();
-  if (!order) throw Errors.notFound('Commande introuvable.');
+  if (!order || !canAccessStaffOrder(auth, order)) throw Errors.notFound('Commande introuvable.');
   return order;
+}
+
+function canAccessStaffOrder(auth: OrganizationAuthContext, order: Order): boolean {
+  if (auth.role === MembershipRole.PATRON) return true;
+  if (auth.role === MembershipRole.CAISSIER) return order.channel !== OrderChannel.DELIVERY;
+  if (auth.role === MembershipRole.CHEF) {
+    return [OrderStatus.ACCEPTED, OrderStatus.IN_PREPARATION, OrderStatus.READY, OrderStatus.CANCELLED_AFTER_PREPARATION].includes(order.status);
+  }
+  if (auth.role === MembershipRole.LIVREUR) {
+    return order.channel === OrderChannel.DELIVERY && order.delivery?.driverMembershipId === auth.membershipId;
+  }
+  return false;
+}
+
+function staffOrderView(order: Order, auth: OrganizationAuthContext) {
+  const result: Record<string, any> = view(order, true);
+  // Tracking tokens are public-client credentials and are never needed by staff.
+  delete result.trackingToken;
+  if (auth.role === MembershipRole.CHEF) {
+    for (const key of ['paymentStatus', 'paidAmount', 'remainingAmount', 'subtotal', 'deliveryFee', 'total', 'currency', 'customerName', 'customerPhone', 'delivery', 'payments']) {
+      delete result[key];
+    }
+    result.lines = result.lines.map(({ unitPrice: _unitPrice, lineTotal: _lineTotal, ...line }: Record<string, unknown>) => line);
+  }
+  return result;
 }
 
 function assertRestaurant(auth: OrganizationAuthContext) {
@@ -608,17 +865,48 @@ function assertAny(auth: OrganizationAuthContext, permissions: Permission[]) {
   if (!permissions.some((p) => auth.permissions.includes(p))) throw Errors.forbidden();
 }
 
-function pickupCodeFor(order: Order): string | null {
-  if (order.channel !== OrderChannel.PICKUP || order.pickupClaimedAt || !order.pickupCodeHash) return null;
-  const code = createPickupCode(order._id);
-  return verifyPickupCode(order._id, code, order.pickupCodeHash) ? code : null;
+function pickupCodeExpiry(order: Order): Date | null {
+  if (order.pickupCodeExpiresAt) return new Date(order.pickupCodeExpiresAt);
+  return order.readyAt ? new Date(new Date(order.readyAt).getTime() + PICKUP_CODE_TTL_MS) : null;
+}
+
+function pickupCredentials(order: Order) {
+  const empty = { pickupCode: null, pickupQrToken: null, pickupCodeExpiresAt: null };
+  const expiresAt = pickupCodeExpiry(order);
+  if (order.channel === OrderChannel.DELIVERY || order.status !== OrderStatus.READY || order.pickupClaimedAt || !expiresAt || expiresAt.getTime() <= Date.now()) return empty;
+  const pickupCode = createManualPickupCode(order._id);
+  const pickupQrToken = createPickupCode(order._id);
+  const legacyQrHash = order.pickupQrHash ?? (verifyPickupQrToken(order._id, pickupQrToken, order.pickupCodeHash) ? order.pickupCodeHash : null);
+  return {
+    pickupCode: verifyManualPickupCode(order._id, pickupCode, order.pickupCodeHash) ? pickupCode : null,
+    pickupQrToken: legacyQrHash && verifyPickupQrToken(order._id, pickupQrToken, legacyQrHash) ? pickupQrToken : null,
+    pickupCodeExpiresAt: expiresAt.toISOString(),
+  };
+}
+
+async function recordFailedPickupAttempt(orderId: string, pickupExpiresAt: Date): Promise<number | null> {
+  const bucket = createHash('sha256').update(`pickup-attempt\0${orderId}\0${pickupExpiresAt.getTime()}`).digest('hex');
+  const expiresAt = new Date(pickupExpiresAt.getTime() + 24 * 60 * 60_000);
+  let row: { count: number };
+  try {
+    row = await PublicRateLimitModel.findOneAndUpdate(
+      { _id: bucket }, { $inc: { count: 1 }, $setOnInsert: { expiresAt } }, { upsert: true, returnDocument: 'after' },
+    ).lean() as { count: number };
+  } catch (error) {
+    if ((error as { code?: number }).code !== 11000) throw error;
+    const existing = await PublicRateLimitModel.findOneAndUpdate({ _id: bucket }, { $inc: { count: 1 } }, { returnDocument: 'after' }).lean();
+    if (!existing) throw error;
+    row = existing;
+  }
+  if (row.count <= MAX_FAILED_PICKUP_ATTEMPTS) return null;
+  return Math.max(1, Math.ceil((pickupExpiresAt.getTime() - Date.now()) / 1000));
 }
 
 function creationResult(order: Order, replayed: boolean) {
   return {
     order: view(order, true),
     trackingUrl: `/suivi/${order.trackingToken}`,
-    pickupCode: pickupCodeFor(order),
+    ...pickupCredentials(order),
     replayed,
   };
 }
@@ -627,7 +915,7 @@ function creationResult(order: Order, replayed: boolean) {
  * Vue envoyee au navigateur. privateFields = personnel du restaurant (ou client qui vient
  * de commander) : telephone, paiements, incidents, jeton de suivi. Jamais l'empreinte du QR.
  */
-function view(order: Order, privateFields = false) {
+export function view(order: Order, privateFields = false) {
   return {
     id: order._id,
     dailyNumber: order.dailyNumber,
@@ -661,6 +949,11 @@ function view(order: Order, privateFields = false) {
     events: order.events,
     ...(privateFields ? { payments: order.payments, incidents: order.incidents, trackingToken: order.trackingToken } : {}),
     pickupClaimedAt: order.pickupClaimedAt,
+    pickupCodeExpiresAt: order.pickupCodeExpiresAt,
+    cancelReason: order.cancelReason,
+    closureReason: order.closureReason,
+    closedAt: order.closedAt,
+    rejectionReasonCode: order.rejectionReasonCode,
     version: order.version,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
