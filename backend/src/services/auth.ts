@@ -108,6 +108,22 @@ export async function login(
   await recordLoginAttempt(dto.email, user._id, ip, true);
 
   // Le message precis n'est donne qu'apres un mot de passe correct.
+  return openSession(user, req, 'PASSWORD');
+}
+
+type SessionUser = { _id: string; email: string; isActive: boolean; isPlatformAdmin: boolean; accountType?: string | null; registrationId?: string | null; authVersion?: number | null };
+
+/**
+ * Ouvre une session pour une identite deja prouvee (mot de passe ou signature
+ * MetaMask) : memes controles d'acces et meme journal dans les deux cas.
+ */
+export async function openSession(
+  user: SessionUser,
+  req: NextRequest,
+  method: 'PASSWORD' | 'METAMASK',
+  details?: Record<string, unknown>,
+): Promise<{ body: MeResponse; token: string }> {
+  const ip = clientIp(req);
   if (!user.isActive) throw Errors.accessSuspended();
   if (user.registrationId && !(await RegistrationModel.exists({ _id: user.registrationId, status: 'ACTIVE' }))) {
     throw new AppError(403, 'ONBOARDING_REQUIRED', "Votre inscription n'est pas encore activée.");
@@ -159,6 +175,7 @@ export async function login(
     organizationId: auth.organizationId,
     action: AuditAction.LOGIN,
     target: { type: 'USER', id: user._id, label: user.email },
+    ...(method === 'METAMASK' ? { details: { method, ...details } } : {}),
     ip,
   });
   return { body: await me(auth), token };

@@ -14,3 +14,6 @@ next-env.d.ts
 
 # Cle de compte de service Firebase : jamais dans git
 firebase-service-account*.json
+
+# RestoStock Trace : adresse du contrat deploye (ecrit par truffle migrate)
+trace-deployment.json

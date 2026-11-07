@@ -4,11 +4,12 @@
   "private": true,
   "description": "API RestoStock AI en Next.js (App Router, route handlers) — remplace le backend NestJS.",
   "scripts": {
+    "predev": "node scripts/ensure-mongo.cjs",
     "dev": "next dev -p 4200",
     "build": "next build",
     "start": "next start -p 4200",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts && node --test tests/finance-core.test.mjs tests/finance-health.test.mjs tests/staff-core.test.mjs tests/push-core.test.mjs tests/staff-extras.test.mjs",
+    "test": "tsx --test tests/*.test.ts && node --test tests/finance-core.test.mjs tests/finance-health.test.mjs tests/payment-calendar.test.mjs tests/staff-core.test.mjs tests/push-core.test.mjs tests/staff-extras.test.mjs",
     "push:check": "node scripts/check-push.cjs",
     "mail:recovery": "tsx scripts/process-password-recovery.ts",
     "seed:all": "tsx scripts/seed-all.ts",
@@ -17,7 +18,11 @@
     "seed:food": "tsx scripts/seed-food-demo.ts",
     "dev:local": "node scripts/start-local.cjs",
     "db:seed:demo": "node scripts/seed-demo.cjs",
-    "push:test": "node scripts/push-test.cjs"
+    "push:test": "node scripts/push-test.cjs",
+    "test:trace": "node tests/trace-integration.cjs",
+    "db:start": "lsof -nP -iTCP:27018 -sTCP:LISTEN >/dev/null && echo 'MongoDB RestoStock tourne deja sur 27018.' || mongod --replSet rs0 --port 27018 --bind_ip 127.0.0.1 --nounixsocket --dbpath .local-mongo/data --logpath .local-mongo/mongo.log --logappend --fork",
+    "test:wallet": "node tests/wallet-auth-integration.cjs",
+    "test:calendar": "node tests/payment-calendar-integration.cjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -25,6 +30,7 @@
     "class-validator": "^0.15.1",
     "dotenv": "^18.0.7",
     "firebase-admin": "^14.5.0",
+    "ethers": "^6.17.0",
     "mongoose": "^9.11.2",
     "next": "16.4.3",
     "nodemailer": "^10.2.1",

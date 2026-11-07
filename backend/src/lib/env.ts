@@ -56,6 +56,8 @@ export interface AppEnv {
   registrationsPerHour: number;
   /** NVIDIA NIM est optionnel : l'assistant reste disponible en mode déterministe sans ces valeurs. */
   nvidia: { apiKey: string | null; baseUrl: string; model: string; timeoutMs: number };
+  /** RestoStock Trace : noeud Ethereum (Ganache en local) et fichier ecrit par `truffle migrate`. */
+  trace: { rpcUrl: string; deploymentFile: string };
 }
 
 function required(name: string): string {
@@ -142,6 +144,10 @@ export function loadEnv(): AppEnv {
       baseUrl: process.env.NVIDIA_NIM_BASE_URL || 'https://integrate.api.nvidia.com/v1',
       model: process.env.NVIDIA_NIM_MODEL || 'nvidia/nemotron-3.5-bolt-e4b',
       timeoutMs: int('NVIDIA_NIM_TIMEOUT_MS', 20000),
+    },
+    trace: {
+      rpcUrl: process.env.TRACE_RPC_URL || 'http://127.0.0.1:8545',
+      deploymentFile: process.env.TRACE_DEPLOYMENT_FILE || path.resolve(process.cwd(), 'trace-deployment.json'),
     },
   };
 }
