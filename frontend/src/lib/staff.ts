@@ -61,6 +61,7 @@ export interface ProfileView {
   contractType: ContractType;
   hireDate: string | null;
   weeklyHours: number;
+  annualLeaveDays: number | null;
   notes: string | null;
 }
 
@@ -78,6 +79,19 @@ export interface TeamMemberView {
   profile: ProfileView | null;
   position: StaffPosition;
   weeklyHours: number;
+  /** Jours de congé payé par an (fiche, sinon valeur par défaut). */
+  annualLeaveDays: number;
+}
+
+/** Solde de congés payés de l'année (demandes en attente déjà déduites). */
+export interface LeaveBalanceView {
+  membershipId: string;
+  memberName: string;
+  year: number;
+  allowance: number;
+  used: number;
+  pending: number;
+  remaining: number;
 }
 
 export interface ShiftView {

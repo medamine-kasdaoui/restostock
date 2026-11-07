@@ -1,11 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Card, CardTitle } from "@/components/ui/Card";
 import { Alert } from "@/components/ui/States";
 import { api, ApiError } from "@/lib/api-client";
 import { firebaseApp, PUSH_CONFIGURED, VAPID_KEY } from "@/lib/firebase";
+import { PUSH_CHANGED_EVENT } from "@/components/pwa/NativePushRuntime";
 import { isNativeApp, nativePermission, registerNativeToken, requestNativePermission, unregisterNativeToken } from "@/lib/native-push";
 
 const SW_URL = "/firebase-messaging-sw.js";
@@ -39,11 +40,9 @@ async function activeRegistration(): Promise<ServiceWorkerRegistration> {
  * meme quand l'application est fermee. Chaque personne l'active elle-meme, appareil par appareil.
  */
 export function PushNotifications() {
-  const router = useRouter();
   const [state, setState] = useState<State>("checking");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ title: string; body: string } | null>(null);
 
   // Etat initial : supporte ? deja autorise ? deja active sur cet appareil ?
   useEffect(() => {
@@ -51,12 +50,7 @@ export function PushNotifications() {
     if (isNativeApp()) {
       // Application Android : l'autorisation et le jeton viennent du systeme, pas du navigateur.
       nativePermission()
-        .then((p) => {
-          const token = storedToken();
-          // Re-declare le jeton a chaque ouverture : suit la rotation FCM et repare une ligne mal enregistree.
-          if (p === "granted" && token) void api("/push/tokens", { method: "POST", body: { token, platform: "android" } }).catch(() => undefined);
-          if (alive) setState(p === "denied" ? "blocked" : p === "granted" && token ? "on" : "off");
-        })
+        .then((p) => { if (alive) setState(p === "denied" ? "blocked" : p === "granted" && storedToken() ? "on" : "off"); })
         .catch(() => alive && setState("unsupported"));
       return () => { alive = false; };
     }
@@ -70,27 +64,6 @@ export function PushNotifications() {
     })().catch(() => alive && setState("unsupported"));
     return () => { alive = false; };
   }, []);
-
-  // Message recu pendant que l'application est ouverte : petit message + mise a jour de la page.
-  useEffect(() => {
-    if (state !== "on" || isNativeApp()) return;
-    let stop: (() => void) | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const showToast = (m: { title: string; body: string }) => {
-      setToast(m);
-      clearTimeout(timer);
-      timer = setTimeout(() => setToast(null), 8000);
-      router.refresh();
-    };
-    (async () => {
-      const { getMessaging, onMessage } = await import("firebase/messaging");
-      stop = onMessage(getMessaging(firebaseApp()), (payload) => {
-        const d = payload.data ?? {};
-        showToast({ title: d.title ?? "Notification", body: d.body ?? "" });
-      });
-    })().catch(() => undefined);
-    return () => { stop?.(); clearTimeout(timer); };
-  }, [state, router]);
 
   const enable = useCallback(async () => {
     setBusy(true);
@@ -116,6 +89,7 @@ export function PushNotifications() {
       await api("/push/tokens", { method: "POST", body: { token } });
       rememberToken(token);
       setState("on");
+      window.dispatchEvent(new Event(PUSH_CHANGED_EVENT));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Impossible d'activer les notifications sur cet appareil.");
     } finally {
@@ -139,6 +113,7 @@ export function PushNotifications() {
       await deleteToken(getMessaging(firebaseApp())).catch(() => undefined);
       rememberToken(null);
       setState("off");
+      window.dispatchEvent(new Event(PUSH_CHANGED_EVENT));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Impossible de désactiver les notifications.");
     } finally {
@@ -149,23 +124,18 @@ export function PushNotifications() {
   if ((!PUSH_CONFIGURED && !isNativeApp()) || state === "checking" || state === "unsupported") return null;
 
   return (
-    <div className="mb-4 space-y-2">
-      {toast && (
-        <Alert tone="info">
-          <p className="font-medium">{toast.title}</p>
-          {toast.body && <p>{toast.body}</p>}
-        </Alert>
-      )}
-      {error && <Alert tone="error">{error}</Alert>}
-      <div className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-slate-700">
-          {state === "on" && "Notifications activées sur cet appareil."}
-          {state === "off" && "Recevez une alerte sur cet appareil quand une demande de congé est envoyée ou décidée."}
-          {state === "blocked" && "Les notifications sont bloquées. Autorisez-les dans les réglages (Android : Paramètres, Applications, RestoStock, Notifications), puis rouvrez l'application."}
-        </p>
-        {state === "off" && <Button type="button" variant="secondary" onClick={enable} loading={busy}>Activer les notifications</Button>}
-        {state === "on" && <Button type="button" variant="secondary" onClick={disable} loading={busy}>Désactiver</Button>}
-      </div>
-    </div>
+    <Card>
+      <CardTitle>Notifications sur cet appareil</CardTitle>
+      <p className="mb-4 text-sm text-slate-600">
+        {state === "on" && "Activées : vous êtes prévenu(e) des demandes et décisions de congé et des rappels de pointage, même application fermée."}
+        {state === "off" && "Recevez une alerte sur cet appareil pour les demandes et décisions de congé et les rappels de pointage."}
+        {state === "blocked" && (isNativeApp()
+          ? "Les notifications sont bloquées. Autorisez-les dans Paramètres, Applications, RestoStock, Notifications, puis rouvrez l'application."
+          : "Les notifications sont bloquées par le navigateur. Autorisez-les avec l'icône à gauche de l'adresse du site, puis rechargez la page.")}
+      </p>
+      {error && <div className="mb-4"><Alert tone="error">{error}</Alert></div>}
+      {state === "off" && <Button type="button" onClick={enable} loading={busy}>Activer les notifications</Button>}
+      {state === "on" && <Button type="button" variant="secondary" onClick={disable} loading={busy}>Désactiver sur cet appareil</Button>}
+    </Card>
   );
 }

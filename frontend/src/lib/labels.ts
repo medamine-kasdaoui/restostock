@@ -94,6 +94,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   STAFF_SHIFT_CANCELLED: "Service annulé",
   STAFF_PLANNING_APPLIED: "Planning proposé appliqué",
   STAFF_TIME_CORRECTED: "Pointage corrigé",
+  STAFF_HOURS_EXPORTED: "Heures du mois exportées",
   STAFF_LEAVE_REQUESTED: "Congé demandé",
   STAFF_LEAVE_APPROVED: "Congé validé",
   STAFF_LEAVE_REJECTED: "Congé refusé",

@@ -9,13 +9,13 @@ import { Alert, EmptyState } from "@/components/ui/States";
 import { api, ApiError } from "@/lib/api-client";
 import {
   dayLabel, IMPACT_LABELS, LEAVE_STATUS_LABELS, LEAVE_STATUS_TONE, LEAVE_TYPE_LABELS, POSITION_LABELS, SLOT_LABELS,
-  type LeaveImpactResponse, type LeaveType, type LeaveView,
+  type LeaveBalanceView, type LeaveImpactResponse, type LeaveType, type LeaveView,
 } from "@/lib/staff";
 import { Modal } from "./Modal";
 import { useAction } from "./useAction";
 
 /** Conges et absences : chacun demande les siens ; le patron valide ou refuse (avec une raison). */
-export function LeavesPanel({ leaves, canManage, myMembershipId, today }: { leaves: LeaveView[]; canManage: boolean; myMembershipId: string | null; today: string }) {
+export function LeavesPanel({ leaves, balances, canManage, myMembershipId, today }: { leaves: LeaveView[]; balances: LeaveBalanceView[]; canManage: boolean; myMembershipId: string | null; today: string }) {
   const [rejecting, setRejecting] = useState<LeaveView | null>(null);
   const [notice, setNotice] = useState<{ tone: "success" | "warning"; text: string } | null>(null);
   const act = useAction();
@@ -73,6 +73,7 @@ export function LeavesPanel({ leaves, canManage, myMembershipId, today }: { leav
 
   return (
     <div className="space-y-6">
+      <Balances balances={canManage ? balances : balances.filter((b) => b.membershipId === myMembershipId)} team={canManage} />
       {!canManage && <RequestForm today={today} onNotice={setNotice} />}
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
       {act.error && !rejecting && <Alert tone="error">{act.error}</Alert>}
@@ -227,5 +228,45 @@ function ImpactBox({ leaveId }: { leaveId: string }) {
       )}
       <p className="text-xs text-slate-500">Aide à la décision : rien n&apos;est modifié. La décision reste la vôtre.</p>
     </div>
+  );
+}
+
+/** Solde de congés payés : le mien (employé) ou celui de toute l'équipe (patron). */
+function Balances({ balances, team }: { balances: LeaveBalanceView[]; team: boolean }) {
+  if (balances.length === 0) return null;
+  if (!team) {
+    const b = balances[0];
+    return (
+      <Card>
+        <CardTitle>Congés payés {b.year}</CardTitle>
+        <p className="mt-2 text-sm text-slate-700">
+          <strong className="text-2xl text-slate-900">{b.remaining}</strong> jour(s) restant(s) sur {b.allowance}
+          <span className="block text-slate-600">{b.used} pris · {b.pending} en attente de décision</span>
+        </p>
+      </Card>
+    );
+  }
+  return (
+    <Card>
+      <CardTitle>Soldes de congés payés {balances[0].year}</CardTitle>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs text-slate-500 uppercase">
+            <tr><th className="py-2 pr-4">Employé</th><th className="py-2 pr-4">Acquis</th><th className="py-2 pr-4">Pris</th><th className="py-2 pr-4">En attente</th><th className="py-2">Restant</th></tr>
+          </thead>
+          <tbody>
+            {balances.map((b) => (
+              <tr key={b.membershipId} className="border-t border-slate-100">
+                <td className="py-2 pr-4">{b.memberName}</td>
+                <td className="py-2 pr-4">{b.allowance} j</td>
+                <td className="py-2 pr-4">{b.used} j</td>
+                <td className="py-2 pr-4">{b.pending} j</td>
+                <td className="py-2"><Badge tone={b.remaining === 0 ? "danger" : b.remaining <= 3 ? "warning" : "success"}>{b.remaining} j</Badge></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }
