@@ -1,6 +1,6 @@
 import { Permission } from "./permissions";
 
-export type ModuleIcon = "box" | "chef" | "cart" | "store" | "chart" | "users" | "queue";
+export type ModuleIcon = "box" | "chef" | "cart" | "store" | "chart" | "users" | "queue" | "chain";
 
 /**
  * Modules metier des membres 2 a 6. Source unique utilisee par :
@@ -93,6 +93,15 @@ export const MODULES: AppModule[] = [
     tagline: "Suivi financier et aide à la décision",
     icon: "chart",
     anyOf: [Permission.ANALYTICS_VIEW, Permission.PAYMENTS_RECORD, Permission.SUPPLIER_PAYMENTS_MANAGE],
+  },
+  {
+    id: "tracabilite",
+    member: 6,
+    href: "/tracabilite",
+    title: "RestoStock Trace",
+    tagline: "Traçabilité des lots sur la blockchain",
+    icon: "chain",
+    anyOf: [Permission.SUPPLIER_ORDERS_MANAGE, Permission.PURCHASE_RECEIVE, Permission.PURCHASE_REQUEST, Permission.STOCK_READ],
   },
 ];
 

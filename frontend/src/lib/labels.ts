@@ -38,6 +38,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   AUTH_LOGIN: "Connexion",
   AUTH_LOGOUT: "Déconnexion",
   AUTH_PASSWORD_CHANGED: "Mot de passe modifié",
+  AUTH_WALLET_LINKED: "Connexion MetaMask activée",
+  AUTH_WALLET_UNLINKED: "Connexion MetaMask retirée",
   AUTH_ORGANIZATION_SELECTED: "Organisation choisie",
   USER_REMOVED: "Employé retiré du restaurant",
   REGISTRATION_APPROVED: "Inscription acceptée",
@@ -56,6 +58,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   ORGANIZATION_UPDATED: "Organisation modifiée",
   ORGANIZATION_ACTIVATED: "Organisation activée",
   ORGANIZATION_SUSPENDED: "Organisation suspendue",
+  TRACE_WALLET_LINKED: "Compte MetaMask lié (RestoStock Trace)",
+  TRACE_LOT_CREATED: "Lot de traçabilité créé",
+  TRACE_LOT_STEP_CONFIRMED: "Étape de lot confirmée sur la blockchain",
   ORGANIZATION_OWNER_ADDED: "Responsable ajouté",
   SETTINGS_UPDATED: "Paramètres modifiés",
   // Module 2 — Inventaire (backend/src/audit/audit-actions.ts).

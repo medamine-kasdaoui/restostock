@@ -15,7 +15,7 @@ import { Alert } from "../ui/States";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Ou aller apres la connexion (meme logique que homeFor cote serveur). */
-function nextPage(me: MeResponse) {
+export function nextPage(me: MeResponse) {
   if (me.user.mustChangePassword) return "/mot-de-passe";
   if (me.needsOrganizationChoice) return "/choisir-organisation";
   return "/accueil";

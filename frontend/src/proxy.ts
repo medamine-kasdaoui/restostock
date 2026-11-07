@@ -32,5 +32,6 @@ export const config = {
     "/marketplace/:path*",
     "/finance/:path*",
     "/personnel/:path*",
+    "/tracabilite/:path*",
   ],
 };

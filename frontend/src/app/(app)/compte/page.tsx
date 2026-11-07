@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChangePasswordForm } from "@/components/forms/ChangePasswordForm";
 import { PushNotifications } from "@/components/pwa/PushNotifications";
+import { WalletLoginCard } from "@/components/auth/WalletLoginCard";
 import { LogoutButton } from "@/components/shell/LogoutButton";
 import { buttonClass } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
@@ -53,6 +54,7 @@ export default async function AccountPage() {
         </Card>
         {/* Notifications de l'équipe (congés, rappels de pointage) : réglage propre à chaque appareil. */}
         {can(u, Permission.STAFF_SELF) && <PushNotifications />}
+        <WalletLoginCard />
       </div>
       <p className="mt-5 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
         Pour le mode hors ligne, les écrans et données consultés peuvent être conservés sur cet appareil pendant 12 heures maximum.

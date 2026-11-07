@@ -136,7 +136,7 @@ async function toResult<T>(res: Response, path: string): Promise<T> {
   if (!res.ok) {
     const code = data?.code ?? "ERROR";
     // Session expiree pendant l'utilisation : retour a la connexion (sauf pendant la connexion elle-meme).
-    if (res.status === 401 && !path.startsWith("/auth/login") && code !== "INVALID_CREDENTIALS") {
+    if (res.status === 401 && !/^\/auth\/(wallet\/)?login/.test(path) && code !== "INVALID_CREDENTIALS") {
       await clearPrivateOfflineCache();
       clearOfflineScope();
       // Rechargement complet volontaire : on ne garde rien de la session expiree.
