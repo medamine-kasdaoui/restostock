@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 import { OfflineBanner } from "@/components/pwa/OfflineBanner";
 import { RegisterSW } from "@/components/pwa/RegisterSW";
 import "./globals.css";
 
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+// Police Inter dans le projet : le site demarre meme si Google Fonts est injoignable.
+const inter = localFont({ src: "./fonts/inter-latin.woff2", variable: "--font-inter", weight: "100 900", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "RestoStock AI", template: "%s · RestoStock AI" },
