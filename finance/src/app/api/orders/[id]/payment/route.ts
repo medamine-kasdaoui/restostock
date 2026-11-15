@@ -1,0 +1,7 @@
+import {allowedOrigin} from '@/lib/request-origin';
+import {NextRequest,NextResponse} from 'next/server';
+import {mutate,readState} from '@/lib/store';
+import {payOrder,publicOrder} from '@/lib/commerce';
+import {initiate,verify} from '@/lib/konnect';
+export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>}){if(!allowedOrigin(req.headers.get('origin'),req.nextUrl.href,process.env.APP_URL,process.env.NODE_ENV==='development'))return NextResponse.json({error:'Origine refusée'},{status:403});const customerId=req.cookies.get('restostock_customer')?.value;if(!customerId)return NextResponse.json({error:'Session client absente'},{status:401});try{const {id}=await params;const body=await req.json();const original=await readState();const o=original.orders?.find(o=>o.id===id&&o.customerId===customerId);if(!o)throw Error('Commande introuvable');if(o.paymentMethod==='konnect'){if(body.action==='verify'){if(!o.konnect?.ref)throw Error('Paiement non initialisé');const s=await verify(o.konnect.ref);return NextResponse.json({order:publicOrder(s,s.orders!.find(o=>o.id===id)!)});}return NextResponse.json(await initiate(id,customerId));}
+ if(body.result!=='success'&&body.result!=='failed')throw Error('Résultat invalide');const s=await mutate(s=>payOrder(s,id,customerId,body.result));return NextResponse.json({order:publicOrder(s,s.orders!.find(o=>o.id===id)!)});}catch(e){return NextResponse.json({error:e instanceof Error?e.message:'Erreur de paiement'},{status:400});}}
