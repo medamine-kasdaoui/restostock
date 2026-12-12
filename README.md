@@ -4,6 +4,12 @@
 
 RestoStock is built with **Next.js 16**, **React 19**, **TypeScript** and **MongoDB**. Each restaurant and each supplier is its own organisation, with its own team, roles and data. The app runs in the browser, installs as a **PWA**, and ships as an **Android app** with push notifications.
 
+## 🎥 Demo — My modules (Med Amine Kasdaoui)
+
+<p align="center"><img width="760" alt="RestoStock_Trace_README" src="https://github.com/user-attachments/assets/c125371f-0553-462b-98c4-3ad885531f20" /></p>
+
+**My contribution:** **RestoStock Trace** (Solidity smart contract `LotTraceability.sol`, MetaMask signing, SHA-256 document fingerprints, public QR verification page, 8 Truffle tests) and the **Finance module** (cash flow, supplier payment calendar, financial health score, anomaly detector, 7-day cash forecast, VAT, and an AI assistant on NVIDIA NIM).
+
 ```text
 restostock/
 ├── frontend/     Next.js 16 web app, PWA and Android app (Capacitor)
